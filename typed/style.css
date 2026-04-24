@@ -46,10 +46,8 @@ body {
 }
 
 .typing-text {
-    display: inline-block;
+    display: inline;
     white-space: nowrap;
-    overflow: hidden;
-    min-width: 0;
     text-align: left;
 }
 

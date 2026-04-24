@@ -26,7 +26,6 @@ class TypeWriter {
     }
     
     setupFixedWidth() {
-        const maxLength = Math.max(...this.texts.map(text => text.length));
         const maxText = this.texts.reduce((a, b) => a.length > b.length ? a : b, '');
         
         const tempSpan = document.createElement('span');
@@ -37,11 +36,15 @@ class TypeWriter {
         tempSpan.textContent = maxText;
         
         document.body.appendChild(tempSpan);
-        const width = tempSpan.offsetWidth;
+        const textWidth = tempSpan.offsetWidth;
         document.body.removeChild(tempSpan);
         
-        this.element.style.minWidth = `${width}px`;
-        this.element.style.width = `${width}px`;
+        const cursorWidth = 5;
+        const totalWidth = textWidth + cursorWidth;
+        
+        if (this.wrapper) {
+            this.wrapper.style.minWidth = `${totalWidth}px`;
+        }
     }
     
     setupVisibilityObserver() {
