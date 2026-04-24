@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D 小球物理场景</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+        }
+        
+        #canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <script>
+        (function() {
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            let balls = [];
+            let mouse = { x: null, y: null, isDown: false };
+            let lastTime = 0;
+            let viewportWidth = 0;
+            let viewportHeight = 0;
+            
+            const CONFIG = {
+                ballCount: 20,
+                minRadius: 15,
+                maxRadius: 35,
+                gravity: 0.3,
+                restitution: 0.85,
+                friction: 0.99,
+                airResistance: 0.998,
+                repelRadius: 150,
+                repelForce: 1.5,
+                sleepThreshold: 0.05,
+                sleepTimeThreshold: 60
+            };
+            
+            const COLORS = [
+                '#ff6b6b', '#4ecdc4', '#45b7d1', '#96ceb4',
+                '#ffeaa7', '#dfe6e9', '#fd79a8', '#a29bfe',
+                '#00b894', '#e17055', '#74b9ff', '#ff7675',
+                '#55efc4', '#fdcb6e', '#e84393', '#6c5ce7',
+                '#00cec9', '#fab1a0', '#81ecec', '#ff9ff3'
+            ];
+            
+            class Ball {
+                constructor(x, y, radius, color, vx = 0, vy = 0) {
+                    this.x = x;
+                    this.y = y;
+                    this.radius = radius;
+                    this.color = color;
+                    this.vx = vx;
+                    this.vy = vy;
+                    this.mass = radius * radius;
+                    this.sleeping = false;
+                    this.sleepCounter = 0;
+                }
+                
+                update(dt) {
+                    if (this.sleeping) return;
+                    
+                    this.vy += CONFIG.gravity;
+                    
+                    this.vx *= CONFIG.airResistance;
+                    this.vy *= CONFIG.airResistance;
+                    
+                    this.x += this.vx;
+                    this.y += this.vy;
+                    
+                    this.handleBoundaryCollision();
+                    this.checkSleep();
+                }
+                
+                handleBoundaryCollision() {
+                    if (this.x - this.radius < 0) {
+                        this.x = this.radius;
+                        this.vx = -this.vx * CONFIG.restitution;
+                    } else if (this.x + this.radius > viewportWidth) {
+                        this.x = viewportWidth - this.radius;
+                        this.vx = -this.vx * CONFIG.restitution;
+                    }
+                    
+                    if (this.y - this.radius < 0) {
+                        this.y = this.radius;
+                        this.vy = -this.vy * CONFIG.restitution;
+                    } else if (this.y + this.radius > viewportHeight) {
+                        this.y = viewportHeight - this.radius;
+                        this.vy = -this.vy * CONFIG.restitution;
+                        this.vx *= CONFIG.friction;
+                    }
+                }
+                
+                checkSleep() {
+                    const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+                    if (speed < CONFIG.sleepThreshold) {
+                        this.sleepCounter++;
+                        if (this.sleepCounter >= CONFIG.sleepTimeThreshold) {
+                            this.sleeping = true;
+                            this.vx = 0;
+                            this.vy = 0;
+                        }
+                    } else {
+                        this.sleepCounter = 0;
+                    }
+                }
+                
+                wakeUp() {
+                    this.sleeping = false;
+                    this.sleepCounter = 0;
+                }
+                
+                draw() {
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                    
+                    const gradient = ctx.createRadialGradient(
+                        this.x - this.radius * 0.3,
+                        this.y - this.radius * 0.3,
+                        0,
+                        this.x,
+                        this.y,
+                        this.radius
+                    );
+                    gradient.addColorStop(0, this.lightenColor(this.color, 50));
+                    gradient.addColorStop(0.5, this.color);
+                    gradient.addColorStop(1, this.darkenColor(this.color, 50));
+                    
+                    ctx.fillStyle = gradient;
+                    ctx.fill();
+                    
+                    ctx.beginPath();
+                    ctx.arc(
+                        this.x - this.radius * 0.3,
+                        this.y - this.radius * 0.3,
+                        this.radius * 0.2,
+                        0,
+                        Math.PI * 2
+                    );
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+                    ctx.fill();
+                }
+                
+                lightenColor(color, percent) {
+                    const num = parseInt(color.slice(1), 16);
+                    const amt = Math.round(2.55 * percent);
+                    const R = Math.min(255, (num >> 16) + amt);
+                    const G = Math.min(255, ((num >> 8) & 0x00FF) + amt);
+                    const B = Math.min(255, (num & 0x0000FF) + amt);
+                    return `rgb(${R}, ${G}, ${B})`;
+                }
+                
+                darkenColor(color, percent) {
+                    const num = parseInt(color.slice(1), 16);
+                    const amt = Math.round(2.55 * percent);
+                    const R = Math.max(0, (num >> 16) - amt);
+                    const G = Math.max(0, ((num >> 8) & 0x00FF) - amt);
+                    const B = Math.max(0, (num & 0x0000FF) - amt);
+                    return `rgb(${R}, ${G}, ${B})`;
+                }
+            }
+            
+            function resizeCanvas() {
+                const dpr = window.devicePixelRatio || 1;
+                const rect = canvas.getBoundingClientRect();
+                
+                viewportWidth = rect.width;
+                viewportHeight = rect.height;
+                
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+                
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.scale(dpr, dpr);
+                
+                constrainBalls();
+            }
+            
+            function constrainBalls() {
+                const rect = canvas.getBoundingClientRect();
+                const width = rect.width;
+                const height = rect.height;
+                
+                balls.forEach(ball => {
+                    ball.x = Math.max(ball.radius, Math.min(width - ball.radius, ball.x));
+                    ball.y = Math.max(ball.radius, Math.min(height - ball.radius, ball.y));
+                    ball.wakeUp();
+                });
+            }
+            
+            function createBalls() {
+                balls = [];
+                const rect = canvas.getBoundingClientRect();
+                const width = rect.width;
+                const height = rect.height;
+                
+                for (let i = 0; i < CONFIG.ballCount; i++) {
+                    let attempts = 0;
+                    let valid = false;
+                    let radius, x, y;
+                    
+                    while (!valid && attempts < 100) {
+                        radius = CONFIG.minRadius + Math.random() * (CONFIG.maxRadius - CONFIG.minRadius);
+                        x = radius + Math.random() * (width - 2 * radius);
+                        y = radius + Math.random() * (height * 0.3);
+                        
+                        valid = true;
+                        for (const ball of balls) {
+                            const dx = x - ball.x;
+                            const dy = y - ball.y;
+                            const dist = Math.sqrt(dx * dx + dy * dy);
+                            if (dist < radius + ball.radius + 10) {
+                                valid = false;
+                                break;
+                            }
+                        }
+                        attempts++;
+                    }
+                    
+                    const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+                    const vx = (Math.random() - 0.5) * 5;
+                    const vy = (Math.random() - 0.5) * 5;
+                    
+                    balls.push(new Ball(x, y, radius, color, vx, vy));
+                }
+            }
+            
+            function checkCollisions() {
+                for (let i = 0; i < balls.length; i++) {
+                    for (let j = i + 1; j < balls.length; j++) {
+                        const ball1 = balls[i];
+                        const ball2 = balls[j];
+                        
+                        const dx = ball2.x - ball1.x;
+                        const dy = ball2.y - ball1.y;
+                        const dist = Math.sqrt(dx * dx + dy * dy);
+                        const minDist = ball1.radius + ball2.radius;
+                        
+                        if (dist < minDist) {
+                            ball1.wakeUp();
+                            ball2.wakeUp();
+                            
+                            const nx = dx / dist;
+                            const ny = dy / dist;
+                            
+                            const dvx = ball2.vx - ball1.vx;
+                            const dvy = ball2.vy - ball1.vy;
+                            const dvn = dvx * nx + dvy * ny;
+                            
+                            if (dvn > 0) continue;
+                            
+                            const m1 = ball1.mass;
+                            const m2 = ball2.mass;
+                            const totalMass = m1 + m2;
+                            
+                            const impulse = (2 * dvn * CONFIG.restitution) / totalMass;
+                            
+                            ball1.vx += impulse * m2 * nx;
+                            ball1.vy += impulse * m2 * ny;
+                            ball2.vx -= impulse * m1 * nx;
+                            ball2.vy -= impulse * m1 * ny;
+                            
+                            const overlap = minDist - dist;
+                            const separateX = (overlap * nx) / 2;
+                            const separateY = (overlap * ny) / 2;
+                            
+                            ball1.x -= separateX;
+                            ball1.y -= separateY;
+                            ball2.x += separateX;
+                            ball2.y += separateY;
+                        }
+                    }
+                }
+            }
+            
+            function applyRepelForce() {
+                if (!mouse.isDown || mouse.x === null) return;
+                
+                const rect = canvas.getBoundingClientRect();
+                
+                balls.forEach(ball => {
+                    const dx = ball.x - mouse.x;
+                    const dy = ball.y - mouse.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (dist < CONFIG.repelRadius && dist > 0) {
+                        ball.wakeUp();
+                        
+                        const force = (1 - dist / CONFIG.repelRadius) * CONFIG.repelForce;
+                        const nx = dx / dist;
+                        const ny = dy / dist;
+                        
+                        ball.vx += nx * force;
+                        ball.vy += ny * force;
+                    }
+                });
+            }
+            
+            function update(timestamp) {
+                const dt = timestamp - lastTime;
+                lastTime = timestamp;
+                
+                applyRepelForce();
+                
+                balls.forEach(ball => ball.update(dt));
+                
+                for (let i = 0; i < 5; i++) {
+                    checkCollisions();
+                }
+            }
+            
+            function draw() {
+                const rect = canvas.getBoundingClientRect();
+                ctx.clearRect(0, 0, rect.width, rect.height);
+                
+                balls.forEach(ball => ball.draw());
+                
+                if (mouse.isDown && mouse.x !== null) {
+                    ctx.beginPath();
+                    ctx.arc(mouse.x, mouse.y, CONFIG.repelRadius, 0, Math.PI * 2);
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    
+                    ctx.beginPath();
+                    ctx.arc(mouse.x, mouse.y, 8, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+                    ctx.fill();
+                }
+            }
+            
+            function gameLoop(timestamp) {
+                update(timestamp);
+                draw();
+                requestAnimationFrame(gameLoop);
+            }
+            
+            function handleMouseDown(e) {
+                mouse.isDown = true;
+                updateMousePosition(e);
+            }
+            
+            function handleMouseUp() {
+                mouse.isDown = false;
+            }
+            
+            function handleMouseMove(e) {
+                updateMousePosition(e);
+            }
+            
+            function updateMousePosition(e) {
+                const rect = canvas.getBoundingClientRect();
+                mouse.x = e.clientX - rect.left;
+                mouse.y = e.clientY - rect.top;
+            }
+            
+            function handleTouchStart(e) {
+                e.preventDefault();
+                mouse.isDown = true;
+                updateTouchPosition(e);
+            }
+            
+            function handleTouchEnd(e) {
+                e.preventDefault();
+                mouse.isDown = false;
+            }
+            
+            function handleTouchMove(e) {
+                e.preventDefault();
+                updateTouchPosition(e);
+            }
+            
+            function updateTouchPosition(e) {
+                if (e.touches.length > 0) {
+                    const rect = canvas.getBoundingClientRect();
+                    const touch = e.touches[0];
+                    mouse.x = touch.clientX - rect.left;
+                    mouse.y = touch.clientY - rect.top;
+                }
+            }
+            
+            function init() {
+                resizeCanvas();
+                createBalls();
+                
+                window.addEventListener('resize', () => {
+                    resizeCanvas();
+                });
+                
+                canvas.addEventListener('mousedown', handleMouseDown);
+                canvas.addEventListener('mouseup', handleMouseUp);
+                canvas.addEventListener('mousemove', handleMouseMove);
+                canvas.addEventListener('mouseleave', handleMouseUp);
+                
+                canvas.addEventListener('touchstart', handleTouchStart, { passive: false });
+                canvas.addEventListener('touchend', handleTouchEnd, { passive: false });
+                canvas.addEventListener('touchmove', handleTouchMove, { passive: false });
+                
+                requestAnimationFrame(gameLoop);
+            }
+            
+            init();
+        })();
+    </script>
+</body>
+</html>
