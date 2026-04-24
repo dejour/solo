@@ -36,6 +36,8 @@
             let balls = [];
             let mouse = { x: null, y: null, isDown: false };
             let lastTime = 0;
+            let viewportWidth = 0;
+            let viewportHeight = 0;
             
             const CONFIG = {
                 ballCount: 20,
@@ -91,16 +93,16 @@
                     if (this.x - this.radius < 0) {
                         this.x = this.radius;
                         this.vx = -this.vx * CONFIG.restitution;
-                    } else if (this.x + this.radius > canvas.width) {
-                        this.x = canvas.width - this.radius;
+                    } else if (this.x + this.radius > viewportWidth) {
+                        this.x = viewportWidth - this.radius;
                         this.vx = -this.vx * CONFIG.restitution;
                     }
                     
                     if (this.y - this.radius < 0) {
                         this.y = this.radius;
                         this.vy = -this.vy * CONFIG.restitution;
-                    } else if (this.y + this.radius > canvas.height) {
-                        this.y = canvas.height - this.radius;
+                    } else if (this.y + this.radius > viewportHeight) {
+                        this.y = viewportHeight - this.radius;
                         this.vy = -this.vy * CONFIG.restitution;
                         this.vx *= CONFIG.friction;
                     }
@@ -179,9 +181,13 @@
                 const dpr = window.devicePixelRatio || 1;
                 const rect = canvas.getBoundingClientRect();
                 
+                viewportWidth = rect.width;
+                viewportHeight = rect.height;
+                
                 canvas.width = rect.width * dpr;
                 canvas.height = rect.height * dpr;
                 
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
                 ctx.scale(dpr, dpr);
                 
                 constrainBalls();
