@@ -53,7 +53,7 @@ class Ball {
     this.y += this.vy
 
     this.checkBoundaryCollision(width, height)
-    this.checkResting()
+    this.checkResting(height)
   }
 
   checkBoundaryCollision(width, height) {
@@ -75,9 +75,10 @@ class Ball {
     }
   }
 
-  checkResting() {
+  checkResting(height) {
+    const isOnGround = this.y + this.radius >= height - 1
     const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy)
-    if (speed < REST_THRESHOLD) {
+    if (isOnGround && speed < REST_THRESHOLD) {
       this.isResting = true
       this.vx = 0
       this.vy = 0
@@ -115,7 +116,7 @@ const initBalls = () => {
     const x = radius + Math.random() * (canvasWidth.value - radius * 2)
     const y = -radius * 2 - Math.random() * 200
     const vx = (Math.random() - 0.5) * 4
-    const vy = Math.random() * 2
+    const vy = 2 + Math.random() * 3
     const color = colors[i % colors.length]
 
     balls.push(new Ball(x, y, radius, color, vx, vy))
