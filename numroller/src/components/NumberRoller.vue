@@ -11,6 +11,7 @@ interface NumberRollerProps {
   fontWeight?: string
   color?: string
   bgColor?: string
+  stagger?: boolean
 }
 
 const props = withDefaults(defineProps<NumberRollerProps>(), {
@@ -21,7 +22,8 @@ const props = withDefaults(defineProps<NumberRollerProps>(), {
   fontSize: '48px',
   fontWeight: 'bold',
   color: '#ffffff',
-  bgColor: 'transparent'
+  bgColor: 'transparent',
+  stagger: false
 })
 
 const emit = defineEmits<{
@@ -87,27 +89,37 @@ let animationFrameId: number | null = null
 let startTime: number | null = null
 let delayTimer: number | null = null
 
-const getDisplayDigit = (digitInfo: DigitInfo, progress: number): number => {
+const getDigitOffset = (digitInfo: DigitInfo, progress: number): number => {
   if (digitInfo.type !== 'digit') return 0
   
   const easingFn = easingFunctions[props.easing]
   const easedProgress = easingFn(progress)
   
-  const digitIndex = parsedDigits.value
-    .filter(d => d.type === 'digit')
-    .indexOf(digitInfo)
-  
-  const digitCount = parsedDigits.value.filter(d => d.type === 'digit').length
-  const staggerDelay = (digitIndex / Math.max(digitCount, 1)) * 0.3
-  const localProgress = Math.max(0, Math.min(1, (easedProgress - staggerDelay) / (1 - staggerDelay)))
-  
-  if (localProgress <= 0) return 0
-  if (localProgress >= 1) return digitInfo.value
-  
-  const cycles = 3 + digitIndex * 0.5
-  const offset = localProgress * (cycles * 10 + digitInfo.value)
-  
-  return offset % 10
+  if (props.stagger) {
+    const digitIndex = parsedDigits.value
+      .filter(d => d.type === 'digit')
+      .indexOf(digitInfo)
+    
+    const digitCount = parsedDigits.value.filter(d => d.type === 'digit').length
+    const staggerDelay = (digitIndex / Math.max(digitCount, 1)) * 0.3
+    const localProgress = Math.max(0, Math.min(1, (easedProgress - staggerDelay) / (1 - staggerDelay)))
+    
+    if (localProgress <= 0) return 0
+    if (localProgress >= 1) return digitInfo.value
+    
+    const cycles = 3 + digitIndex * 0.5
+    const totalScroll = cycles * 10 + digitInfo.value
+    
+    return localProgress * totalScroll
+  } else {
+    if (easedProgress <= 0) return 0
+    if (easedProgress >= 1) return digitInfo.value
+    
+    const cycles = 3
+    const totalScroll = cycles * 10 + digitInfo.value
+    
+    return easedProgress * totalScroll
+  }
 }
 
 const updateAnimation = (timestamp: number) => {
@@ -226,17 +238,22 @@ onUnmounted(() => {
           <div 
             class="digit-scroll-track"
             :style="{
-              transform: `translateY(${-getDisplayDigit(digitInfo, animationProgress) * 100}%)`,
-              transition: isAnimating ? 'none' : 'transform 0.3s ease-out'
+              transform: `translateY(${-getDigitOffset(digitInfo, animationProgress) * 100}%)`,
+              transition: isAnimating ? 'none' : 'transform 0.1s ease-out'
             }"
           >
             <div 
-              v-for="num in 10" 
-              :key="num - 1"
-              class="digit-item"
-              :style="{ height: fontSize, lineHeight: fontSize }"
+              v-for="cycle in 5" 
+              :key="'cycle-' + cycle"
             >
-              {{ (num - 1) }}
+              <div 
+                v-for="num in 10" 
+                :key="(cycle - 1) * 10 + (num - 1)"
+                class="digit-item"
+                :style="{ height: fontSize, lineHeight: fontSize }"
+              >
+                {{ (num - 1) }}
+              </div>
             </div>
           </div>
         </div>
@@ -254,7 +271,7 @@ onUnmounted(() => {
 <style scoped>
 .number-roller-container {
   display: inline-flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 2px;
   font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
   font-variant-numeric: tabular-nums;
@@ -284,6 +301,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   will-change: transform;
+  backface-visibility: hidden;
 }
 
 .digit-item {
@@ -293,6 +311,7 @@ onUnmounted(() => {
   text-align: center;
   min-width: 0.8em;
   user-select: none;
+  flex-shrink: 0;
 }
 
 .static-char {
