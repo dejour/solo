@@ -9,32 +9,35 @@
       
       <!-- 钟面 -->
       <div class="clock-face">
-        <!-- 刻度 -->
-        <div 
-          v-for="(tick, index) in 60" 
-          :key="index" 
-          :class="['tick', { 'major': index % 5 === 0 }]"
-          :style="{
-            transform: `rotate(${index * 6}deg) translateX(-50%)`,
-          }"
-        >
+        <!-- 刻度容器 -->
+        <div class="ticks-container">
           <div 
-            v-if="index % 5 === 0 && index % 15 !== 0" 
-            class="tick-text hour-number"
+            v-for="(tick, index) in 60" 
+            :key="index"
+            class="tick-wrapper"
             :style="{
-              transform: `rotate(${-index * 6}deg) translate(-50%, -${210}px)`,
+              transform: `rotate(${index * 6}deg)`,
             }"
           >
-            {{ index === 0 ? 12 : index / 5 }}
+            <div 
+              :class="['tick', { 'major': index % 5 === 0 }]"
+            ></div>
           </div>
+        </div>
+        
+        <!-- 数字容器 - 12个小时数字 -->
+        <div class="numbers-container">
           <div 
-            v-else-if="index % 15 === 0" 
-            class="tick-text main-number"
-            :style="{
-              transform: `rotate(${-index * 6}deg) translate(-50%, -${200}px)`,
-            }"
+            v-for="(num, index) in 12" 
+            :key="index"
+            class="number-wrapper"
           >
-            {{ index === 0 ? 12 : index / 5 }}
+            <div 
+              :class="['hour-number', { 'main-number': index === 0 || index === 3 || index === 6 || index === 9 }]"
+              :style="getNumberStyle(index)"
+            >
+              {{ index === 0 ? 12 : index }}
+            </div>
           </div>
         </div>
         
@@ -90,19 +93,17 @@ const scale = ref(1)
 const now = ref(new Date())
 
 let animationFrameId = null
-let lastSecond = -1
 
-// 计算角度
 const secondAngle = computed(() => {
   const seconds = now.value.getSeconds()
-  return seconds * 6 // 每秒6度，跳动式
+  return seconds * 6
 })
 
 const minuteAngle = computed(() => {
   const minutes = now.value.getMinutes()
   const seconds = now.value.getSeconds()
   const milliseconds = now.value.getMilliseconds()
-  return minutes * 6 + seconds * 0.1 + milliseconds * 0.0001 // 平滑过渡
+  return minutes * 6 + seconds * 0.1 + milliseconds * 0.0001
 })
 
 const hourAngle = computed(() => {
@@ -110,42 +111,46 @@ const hourAngle = computed(() => {
   const minutes = now.value.getMinutes()
   const seconds = now.value.getSeconds()
   const milliseconds = now.value.getMilliseconds()
-  return hours * 30 + minutes * 0.5 + seconds * 0.5 / 60 + milliseconds * 0.5 / 60000 // 平滑过渡
+  return hours * 30 + minutes * 0.5 + seconds * 0.5 / 60 + milliseconds * 0.5 / 60000
 })
 
-// 窗口大小变化时更新缩放比例
 const updateScale = () => {
   if (!wrapperRef.value) return
   
   const wrapperWidth = wrapperRef.value.clientWidth
   const wrapperHeight = wrapperRef.value.clientHeight
   
-  // 钟的基础大小
   const baseSize = 500
   
-  // 计算合适的缩放比例，留出一些边距
   const widthScale = (wrapperWidth - 100) / baseSize
   const heightScale = (wrapperHeight - 100) / baseSize
   
-  scale.value = Math.min(widthScale, heightScale, 1.5) // 最大放大1.5倍
-  if (scale.value < 0.3) scale.value = 0.3 // 最小缩小到0.3倍
+  scale.value = Math.min(widthScale, heightScale, 1.5)
+  if (scale.value < 0.3) scale.value = 0.3
 }
 
-// 时间更新函数
+const getNumberStyle = (index) => {
+  const angle = index * 30
+  const radius = 185
+  const radian = (angle - 90) * Math.PI / 180
+  const x = Math.cos(radian) * radius
+  const y = Math.sin(radian) * radius
+  return {
+    transform: `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`,
+  }
+}
+
 const updateTime = () => {
   now.value = new Date()
   animationFrameId = requestAnimationFrame(updateTime)
 }
 
 onMounted(() => {
-  // 初始化时间
   now.value = new Date()
   
-  // 初始化缩放
   updateScale()
   window.addEventListener('resize', updateScale)
   
-  // 启动动画
   animationFrameId = requestAnimationFrame(updateTime)
 })
 
@@ -208,56 +213,90 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
-/* 刻度 */
+/* ========== 刻度系统 ========== */
+
+.ticks-container {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  top: 0;
+  left: 0;
+}
+
+.tick-wrapper {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  top: 0;
+  left: 0;
+  transform-origin: center center;
+}
+
 .tick {
   position: absolute;
   width: 2px;
-  height: 8px;
+  height: 10px;
   background: #654321;
   left: 50%;
-  top: 15px;
-  transform-origin: 50% 225px;
+  top: 8px;
+  transform: translateX(-50%);
 }
 
 .tick.major {
   width: 4px;
-  height: 20px;
+  height: 24px;
   background: #3D2314;
-  top: 10px;
+  top: 4px;
 }
 
-/* 小时数字 */
-.tick-text {
+/* ========== 数字系统 ========== */
+
+.numbers-container {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  top: 0;
+  left: 0;
+}
+
+.number-wrapper {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  top: 0;
+  left: 0;
+}
+
+.hour-number {
   position: absolute;
   font-family: 'Georgia', serif;
   font-weight: bold;
   color: #3D2314;
   text-align: center;
-  transform-origin: center center;
-}
-
-.hour-number {
-  font-size: 24px;
-  line-height: 24px;
-  width: 40px;
-  height: 30px;
   left: 50%;
   top: 50%;
+  font-size: 26px;
+  line-height: 26px;
+  width: 40px;
+  height: 30px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.1);
 }
 
 .main-number {
-  font-size: 32px;
-  line-height: 32px;
+  font-size: 34px;
+  line-height: 34px;
   width: 50px;
   height: 40px;
-  left: 50%;
-  top: 50%;
   color: #2D1810;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.2);
+  font-weight: bolder;
 }
 
-/* 中心点装饰 */
+/* ========== 中心点装饰 ========== */
+
 .center-dot {
   position: absolute;
   width: 30px;
@@ -271,7 +310,8 @@ onUnmounted(() => {
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
 }
 
-/* 指针 */
+/* ========== 指针系统 ========== */
+
 .clock-hand {
   position: absolute;
   left: 50%;
@@ -351,7 +391,8 @@ onUnmounted(() => {
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
 }
 
-/* 中心盖 */
+/* ========== 中心盖 ========== */
+
 .center-cap {
   position: absolute;
   width: 20px;
