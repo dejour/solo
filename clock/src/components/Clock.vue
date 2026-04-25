@@ -93,10 +93,11 @@ const scale = ref(1)
 const now = ref(new Date())
 
 let animationFrameId = null
+let lastSecond = -1
+let secondAngleValue = ref(0)
 
 const secondAngle = computed(() => {
-  const seconds = now.value.getSeconds()
-  return seconds * 6
+  return secondAngleValue.value
 })
 
 const minuteAngle = computed(() => {
@@ -141,12 +142,27 @@ const getNumberStyle = (index) => {
 }
 
 const updateTime = () => {
-  now.value = new Date()
+  const currentNow = new Date()
+  now.value = currentNow
+  const currentSecond = currentNow.getSeconds()
+  
+  if (lastSecond !== -1 && currentSecond !== lastSecond) {
+    secondAngleValue.value += 6
+    
+    if (secondAngleValue.value > 36000) {
+      secondAngleValue.value = secondAngleValue.value % 360
+    }
+  }
+  
+  lastSecond = currentSecond
   animationFrameId = requestAnimationFrame(updateTime)
 }
 
 onMounted(() => {
-  now.value = new Date()
+  const initialNow = new Date()
+  now.value = initialNow
+  lastSecond = initialNow.getSeconds()
+  secondAngleValue.value = lastSecond * 6
   
   updateScale()
   window.addEventListener('resize', updateScale)
