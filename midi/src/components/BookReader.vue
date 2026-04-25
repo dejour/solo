@@ -4,7 +4,7 @@
     <div class="book-shadow"></div>
     
     <!-- 书籍主体 -->
-    <div class="book" ref="bookRef">
+    <div class="book" ref="bookRef" @mousedown="handleMouseDown">
       <!-- 左页（当前页的背面，下一页的正面） -->
       <div class="page left-page" :style="leftPageStyle">
         <div class="page-content">
@@ -28,10 +28,6 @@
         class="flipping-page"
         ref="flipRef"
         :style="flipPageStyle"
-        @mousedown="handleMouseDown"
-        @mousemove="handleMouseMove"
-        @mouseup="handleMouseUp"
-        @mouseleave="handleMouseUp"
       >
         <!-- 翻页正面（当前页的背面） -->
         <div class="flip-front" :style="flipFrontStyle">
@@ -284,19 +280,21 @@ const flipPageStyle = computed(() => {
   const angle = progress * 180
   
   let transform = ''
+  let leftPosition = ''
   
   if (flipDirection.value === 'next') {
-    // 向右翻页（下一页）
-    const translateX = progress * bookWidth.value * 0.8
-    transform = `perspective(1500px) rotateY(${-angle}deg) translateX(${translateX}px)`
+    // 向右翻页（下一页）- 从右侧页面开始翻
+    leftPosition = '400px'
+    transform = `perspective(1500px) rotateY(${-angle}deg)`
   } else {
-    // 向左翻页（上一页）
-    const translateX = -progress * bookWidth.value * 0.8
-    transform = `perspective(1500px) rotateY(${180 - angle}deg) translateX(${translateX}px)`
+    // 向左翻页（上一页）- 从左侧页面开始翻
+    leftPosition = '0px'
+    transform = `perspective(1500px) rotateY(${180 - angle}deg)`
   }
   
   return {
     display: 'block',
+    left: leftPosition,
     transform: transform,
     transformOrigin: flipDirection.value === 'next' ? 'left center' : 'right center',
     zIndex: 100
@@ -354,6 +352,10 @@ const pageEdgeStyle = computed(() => {
   }
 })
 
+// 全局事件处理函数引用
+let boundMouseMove = null
+let boundMouseUp = null
+
 // 事件处理
 function handleMouseDown(e) {
   if (isFlipping.value) return
@@ -384,6 +386,13 @@ function handleMouseDown(e) {
   dragStartY.value = e.clientY
   dragCurrentX.value = e.clientX
   dragCurrentY.value = e.clientY
+  
+  // 添加全局事件监听
+  boundMouseMove = handleMouseMove
+  boundMouseUp = handleMouseUp
+  window.addEventListener('mousemove', boundMouseMove)
+  window.addEventListener('mouseup', boundMouseUp)
+  window.addEventListener('mouseleave', boundMouseUp)
 }
 
 function handleMouseMove(e) {
@@ -394,6 +403,17 @@ function handleMouseMove(e) {
 }
 
 function handleMouseUp() {
+  // 移除全局事件监听
+  if (boundMouseMove) {
+    window.removeEventListener('mousemove', boundMouseMove)
+    boundMouseMove = null
+  }
+  if (boundMouseUp) {
+    window.removeEventListener('mouseup', boundMouseUp)
+    window.removeEventListener('mouseleave', boundMouseUp)
+    boundMouseUp = null
+  }
+  
   if (!isDragging.value) return
   
   isDragging.value = false
