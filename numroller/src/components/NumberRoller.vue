@@ -31,19 +31,20 @@ const emit = defineEmits<{
   (e: 'finish'): void
 }>()
 
-const containerRef = ref<HTMLElement | null>(null)
-const isAnimating = ref(false)
-const animationProgress = ref(0)
-
-interface DigitInfo {
+interface DigitState {
+  index: number
   type: 'digit' | 'separator' | 'decimal' | 'minus'
-  value: number
+  targetValue: number
   char: string
+  currentIndex: number
 }
 
-const parsedDigits = computed<DigitInfo[]>(() => {
+const isAnimating = ref(false)
+const digitStates = ref<DigitState[]>([])
+
+const digitInfo = computed(() => {
   const strValue = String(props.value)
-  const result: DigitInfo[] = []
+  const result: { type: 'digit' | 'separator' | 'decimal' | 'minus'; value: number; char: string }[] = []
   
   const parts = strValue.split('.')
   const integerPart = parts[0]
@@ -86,64 +87,96 @@ const easingFunctions: Record<string, (t: number) => number> = {
 }
 
 let animationFrameId: number | null = null
-let startTime: number | null = null
+let startTime: number = 0
 let delayTimer: number | null = null
 
-const getDigitOffset = (digitInfo: DigitInfo, progress: number): number => {
-  if (digitInfo.type !== 'digit') return 0
-  
-  const easingFn = easingFunctions[props.easing]
-  const easedProgress = easingFn(progress)
-  
-  if (props.stagger) {
-    const digitIndex = parsedDigits.value
-      .filter(d => d.type === 'digit')
-      .indexOf(digitInfo)
-    
-    const digitCount = parsedDigits.value.filter(d => d.type === 'digit').length
-    const staggerDelay = (digitIndex / Math.max(digitCount, 1)) * 0.3
-    const localProgress = Math.max(0, Math.min(1, (easedProgress - staggerDelay) / (1 - staggerDelay)))
-    
-    if (localProgress <= 0) return 0
-    if (localProgress >= 1) return digitInfo.value
-    
-    const cycles = 3 + digitIndex * 0.5
-    const totalScroll = cycles * 10 + digitInfo.value
-    
-    return localProgress * totalScroll
-  } else {
-    if (easedProgress <= 0) return 0
-    if (easedProgress >= 1) return digitInfo.value
-    
-    const cycles = 3
-    const totalScroll = cycles * 10 + digitInfo.value
-    
-    return easedProgress * totalScroll
-  }
+const initDigitStates = () => {
+  digitStates.value = digitInfo.value.map((d, i) => ({
+    index: i,
+    type: d.type,
+    targetValue: d.value,
+    char: d.char,
+    currentIndex: 0
+  }))
 }
 
-const updateAnimation = (timestamp: number) => {
-  if (startTime === null) startTime = timestamp
+const getScrollCycles = (digitIndex: number, _totalDigits: number): number => {
+  if (props.stagger) {
+    return 2 + digitIndex * 0.5
+  }
+  return 3
+}
+
+const updateAnimation = () => {
+  const now = performance.now()
+  const elapsed = now - startTime
+  const globalProgress = Math.min(1, elapsed / props.duration)
   
-  const elapsed = timestamp - startTime
-  const progress = Math.min(1, elapsed / props.duration)
+  const digitDigits = digitStates.value.filter(d => d.type === 'digit')
+  const totalDigitCount = digitDigits.length
   
-  animationProgress.value = progress
+  let allFinished = true
   
-  if (progress < 1) {
-    animationFrameId = requestAnimationFrame(updateAnimation)
-  } else {
+  for (const state of digitStates.value) {
+    if (state.type !== 'digit') continue
+    
+    const digitIndex = digitDigits.indexOf(state)
+    
+    let localProgress: number
+    
+    if (props.stagger) {
+      const staggerDelay = (digitIndex / Math.max(totalDigitCount, 1)) * 0.2
+      const localDuration = props.duration * (1 - staggerDelay)
+      const localElapsed = elapsed - (staggerDelay * props.duration)
+      
+      if (localElapsed < 0) {
+        allFinished = false
+        continue
+      }
+      localProgress = Math.min(1, localElapsed / localDuration)
+    } else {
+      localProgress = globalProgress
+    }
+    
+    const easingFn = easingFunctions[props.easing]
+    const easedProgress = easingFn(localProgress)
+    
+    if (easedProgress < 1) {
+      allFinished = false
+    }
+    
+    const cycles = getScrollCycles(digitIndex, totalDigitCount)
+    const totalDigitsToScroll = Math.floor(cycles * 10) + state.targetValue
+    
+    const targetIndex = Math.floor(easedProgress * totalDigitsToScroll)
+    
+    state.currentIndex = targetIndex
+  }
+  
+  if (allFinished) {
+    for (const state of digitStates.value) {
+      if (state.type === 'digit') {
+        const cycles = getScrollCycles(
+          digitStates.value.filter(d => d.type === 'digit').indexOf(state),
+          digitStates.value.filter(d => d.type === 'digit').length
+        )
+        state.currentIndex = Math.floor(cycles * 10) + state.targetValue
+      }
+    }
     isAnimating.value = false
     emit('finish')
+    return
   }
+  
+  animationFrameId = requestAnimationFrame(updateAnimation)
 }
 
 const startAnimation = () => {
   if (isAnimating.value) return
   
+  initDigitStates()
   isAnimating.value = true
-  animationProgress.value = 0
-  startTime = null
+  startTime = performance.now()
   
   emit('start')
   
@@ -172,7 +205,7 @@ watch(() => props.value, () => {
       start()
     }
   })
-})
+}, { deep: true })
 
 const start = () => {
   stopAnimation()
@@ -188,7 +221,7 @@ const start = () => {
 
 const reset = () => {
   stopAnimation()
-  animationProgress.value = 0
+  initDigitStates()
 }
 
 const restart = () => {
@@ -204,6 +237,7 @@ defineExpose({
 })
 
 onMounted(() => {
+  initDigitStates()
   if (props.autoStart) {
     start()
   }
@@ -216,7 +250,6 @@ onUnmounted(() => {
 
 <template>
   <div 
-    ref="containerRef"
     class="number-roller-container"
     :style="{
       fontSize,
@@ -226,33 +259,36 @@ onUnmounted(() => {
     }"
   >
     <div 
-      v-for="(digitInfo, index) in parsedDigits" 
-      :key="index"
+      v-for="state in digitStates" 
+      :key="state.index"
       class="digit-wrapper"
       :class="{
-        'is-separator': digitInfo.type === 'separator' || digitInfo.type === 'decimal' || digitInfo.type === 'minus'
+        'is-separator': state.type !== 'digit'
       }"
     >
-      <template v-if="digitInfo.type === 'digit'">
-        <div class="digit-scroll-container" :style="{ height: fontSize }">
+      <template v-if="state.type === 'digit'">
+        <div 
+          class="digit-viewport" 
+          :style="{ height: fontSize }"
+        >
           <div 
-            class="digit-scroll-track"
+            class="digit-track"
             :style="{
-              transform: `translateY(${-getDigitOffset(digitInfo, animationProgress) * 100}%)`,
-              transition: isAnimating ? 'none' : 'transform 0.1s ease-out'
+              transform: `translateY(-${state.currentIndex * 100}%)`,
+              transition: 'transform 0.05s linear'
             }"
           >
             <div 
-              v-for="cycle in 5" 
+              v-for="cycle in 8" 
               :key="'cycle-' + cycle"
             >
               <div 
                 v-for="num in 10" 
-                :key="(cycle - 1) * 10 + (num - 1)"
+                :key="(cycle - 1) * 10 + num"
                 class="digit-item"
                 :style="{ height: fontSize, lineHeight: fontSize }"
               >
-                {{ (num - 1) }}
+                {{ num - 1 }}
               </div>
             </div>
           </div>
@@ -261,7 +297,7 @@ onUnmounted(() => {
       
       <template v-else>
         <span class="static-char" :style="{ height: fontSize, lineHeight: fontSize }">
-          {{ digitInfo.char }}
+          {{ state.char }}
         </span>
       </template>
     </div>
@@ -286,18 +322,18 @@ onUnmounted(() => {
   position: relative;
 }
 
-.digit-scroll-container {
+.digit-viewport {
   overflow: hidden;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.1);
-  padding: 0 4px;
+  background: rgba(0, 0, 0, 0.15);
+  padding: 0 6px;
 }
 
-.digit-scroll-track {
+.digit-track {
   display: flex;
   flex-direction: column;
   will-change: transform;
