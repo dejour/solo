@@ -1,47 +1,31 @@
 <template>
   <div class="unboxing-container">
-    <div class="box-wrapper" :class="{ 'opening': isOpening, 'opened': isOpened, 'resetting': isResetting }">
-      <div class="box">
-        <!-- 盒子底部 -->
-        <div class="box-bottom"></div>
-        
-        <!-- 四个侧面 -->
-        <div class="box-side box-front"></div>
-        <div class="box-side box-back"></div>
-        <div class="box-side box-left"></div>
-        <div class="box-side box-right"></div>
-        
-        <!-- 四个侧面挡板 -->
-        <div class="box-flap flap-front"></div>
-        <div class="box-flap flap-back"></div>
-        <div class="box-flap flap-left"></div>
-        <div class="box-flap flap-right"></div>
-        
-        <!-- 顶部盒盖（带铰链） -->
-        <div class="box-top-wrapper">
-          <div class="box-top">
-            <div class="box-top-flap"></div>
-          </div>
+    <div class="scene">
+      <div class="box" :class="{ 'opening': isOpening, 'opened': isOpened, 'resetting': isResetting }">
+        <div class="box-face box-bottom"></div>
+        <div class="box-face box-front">
+          <div class="box-inner-flap flap-front-inner"></div>
+        </div>
+        <div class="box-face box-back">
+          <div class="box-inner-flap flap-back-inner"></div>
+        </div>
+        <div class="box-face box-left">
+          <div class="box-inner-flap flap-left-inner"></div>
+        </div>
+        <div class="box-face box-right">
+          <div class="box-inner-flap flap-right-inner"></div>
+        </div>
+        <div class="box-top-lid">
+          <div class="box-face box-top"></div>
+          <div class="box-top-flap"></div>
         </div>
       </div>
     </div>
-    
-    <!-- 控制按钮 -->
     <div class="controls">
-      <button 
-        class="btn btn-open" 
-        @click="openBox" 
-        :disabled="isOpening || isOpened"
-        :class="{ 'hidden': isOpened }"
-      >
+      <button class="btn btn-open" @click="openBox" :disabled="isOpening || isOpened" :class="{ 'hidden': isOpened }">
         Open
       </button>
-      <button 
-        class="btn btn-reset" 
-        @click="resetBox" 
-        :disabled="isResetting || !isOpened"
-        :class="{ 'hidden': !isOpened }"
-      >
+      <button class="btn btn-reset" @click="resetBox" :disabled="isResetting || !isOpened" :class="{ 'hidden': !isOpened }">
         Reset
       </button>
     </div>
@@ -57,26 +41,20 @@ const isResetting = ref(false)
 
 const openBox = () => {
   if (isOpening.value || isOpened.value) return
-  
   isOpening.value = true
-  
-  // 盒盖动画完成后，展开侧面挡板
   setTimeout(() => {
     isOpening.value = false
     isOpened.value = true
-  }, 2000)
+  }, 1800)
 }
 
 const resetBox = () => {
   if (isResetting.value || !isOpened.value) return
-  
   isResetting.value = true
   isOpened.value = false
-  
-  // 重置动画完成后
   setTimeout(() => {
     isResetting.value = false
-  }, 2000)
+  }, 1800)
 }
 </script>
 
@@ -88,185 +66,190 @@ const resetBox = () => {
   justify-content: center;
 }
 
-.box-wrapper {
-  perspective: 1500px;
-  margin-bottom: 60px;
+.scene {
+  perspective: 1200px;
+  perspective-origin: 50% 50%;
+  margin-bottom: 80px;
 }
 
 .box {
   width: 200px;
-  height: 200px;
+  height: 180px;
   position: relative;
   transform-style: preserve-3d;
+  transform: rotateX(-20deg) rotateY(-30deg);
   transition: transform 0.5s ease;
 }
 
-/* 盒子底部 */
-.box-bottom {
+.box-face {
   position: absolute;
-  width: 200px;
-  height: 200px;
-  background-color: #d4c4a8;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: linear-gradient(145deg, #e8dcc8 0%, #d4c4a8 50%, #c9b99c 100%);
   border: 1px solid #b8a888;
-  transform: translateZ(-100px);
+  box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.05);
 }
 
-/* 四个侧面 */
-.box-side {
-  position: absolute;
-  background-color: #e6d9c3;
-  border: 1px solid #c4b498;
-  transition: all 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+.box-top,
+.box-bottom {
+  width: 200px;
+  height: 150px;
+}
+
+.box-front,
+.box-back {
+  width: 200px;
+  height: 180px;
+}
+
+.box-left,
+.box-right {
+  width: 150px;
+  height: 180px;
+}
+
+.box-bottom {
+  transform: rotateX(-90deg) translateZ(90px);
+  background: linear-gradient(145deg, #c9b99c 0%, #b8a888 100%);
 }
 
 .box-front {
-  width: 200px;
-  height: 200px;
-  transform: translateZ(100px);
+  transform: translateZ(75px);
 }
 
 .box-back {
-  width: 200px;
-  height: 200px;
-  transform: rotateY(180deg) translateZ(100px);
+  transform: rotateY(180deg) translateZ(75px);
 }
 
 .box-left {
-  width: 200px;
-  height: 200px;
   transform: rotateY(-90deg) translateZ(100px);
 }
 
 .box-right {
-  width: 200px;
-  height: 200px;
   transform: rotateY(90deg) translateZ(100px);
 }
 
-/* 四个侧面挡板 */
-.box-flap {
-  position: absolute;
-  background-color: #d4c4a8;
-  border: 1px solid #c4b498;
-  transition: all 0.8s cubic-bezier(0.68, -0.55, 0.265, 1.55);
-  transform-origin: bottom center;
-}
-
-.flap-front {
-  width: 180px;
-  height: 80px;
-  top: 20px;
-  left: 10px;
-  transform: translateZ(100px) rotateX(0deg);
-  z-index: 10;
-}
-
-.flap-back {
-  width: 180px;
-  height: 80px;
-  top: 20px;
-  left: 10px;
-  transform: rotateY(180deg) translateZ(100px) rotateX(0deg);
-  z-index: 10;
-}
-
-.flap-left {
-  width: 180px;
-  height: 80px;
-  top: 20px;
-  left: 10px;
-  transform: rotateY(-90deg) translateZ(100px) rotateX(0deg);
-  z-index: 10;
-}
-
-.flap-right {
-  width: 180px;
-  height: 80px;
-  top: 20px;
-  left: 10px;
-  transform: rotateY(90deg) translateZ(100px) rotateX(0deg);
-  z-index: 10;
-}
-
-/* 顶部盒盖 */
-.box-top-wrapper {
+.box-top-lid {
   position: absolute;
   width: 200px;
-  height: 200px;
-  transform-origin: top center;
-  transition: transform 1.2s cubic-bezier(0.68, -0.55, 0.265, 1.55);
-  z-index: 20;
+  height: 150px;
+  transform-origin: 50% 100%;
+  transform: rotateX(90deg) translateZ(90px);
+  transition: transform 1.2s cubic-bezier(0.68, -0.2, 0.265, 1.2);
+  transform-style: preserve-3d;
+  z-index: 100;
 }
 
 .box-top {
-  position: absolute;
-  width: 200px;
-  height: 200px;
-  background-color: #e6d9c3;
-  border: 1px solid #c4b498;
-  transform: rotateX(90deg) translateZ(100px);
-  transform-origin: bottom center;
+  position: relative;
+  transform: none;
 }
 
 .box-top-flap {
   position: absolute;
-  width: 180px;
+  width: 200px;
   height: 80px;
-  bottom: 0;
-  left: 10px;
-  background-color: #d4c4a8;
-  border: 1px solid #c4b498;
+  bottom: -80px;
+  left: 0;
+  background: linear-gradient(145deg, #e8dcc8 0%, #d4c4a8 50%, #c9b99c 100%);
+  border: 1px solid #b8a888;
   transform-origin: top center;
-  transform: rotateX(0deg);
-  transition: transform 0.8s cubic-bezier(0.68, -0.55, 0.265, 1.55);
-  transition-delay: 0.3s;
+  transform: rotateX(-90deg);
+  transition: transform 0.8s cubic-bezier(0.68, -0.2, 0.265, 1.2);
+  transition-delay: 0.2s;
 }
 
-/* 动画状态 */
-.opening .box-top-wrapper {
-  transform: rotateX(-180deg) translateY(-200px);
+.box-inner-flap {
+  position: absolute;
+  width: 100%;
+  height: 80px;
+  top: 0;
+  left: 0;
+  background: linear-gradient(180deg, #d4c4a8 0%, #c9b99c 100%);
+  border: 1px solid #b8a888;
+  transition: transform 0.9s cubic-bezier(0.68, -0.2, 0.265, 1.2);
+  transition-delay: 0.1s;
+}
+
+.flap-front-inner,
+.flap-back-inner,
+.flap-left-inner,
+.flap-right-inner {
+  transform-origin: top center;
+  transform: rotateX(0deg) translateZ(1px);
+}
+
+.opening .box-top-lid {
+  transform: rotateX(250deg) translateZ(90px);
+  transition-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
 }
 
 .opening .box-top-flap {
+  transform: rotateX(-170deg);
+  transition-delay: 0.4s;
+}
+
+.opened .flap-front-inner {
   transform: rotateX(-90deg);
+  transition-delay: 0s;
 }
 
-.opened .flap-front {
-  transform: translateZ(100px) rotateX(-90deg);
+.opened .flap-back-inner {
+  transform: rotateX(-90deg);
+  transition-delay: 0.05s;
 }
 
-.opened .flap-back {
-  transform: rotateY(180deg) translateZ(100px) rotateX(-90deg);
+.opened .flap-left-inner {
+  transform: rotateX(-90deg);
+  transition-delay: 0.1s;
 }
 
-.opened .flap-left {
-  transform: rotateY(-90deg) translateZ(100px) rotateX(-90deg);
+.opened .flap-right-inner {
+  transform: rotateX(-90deg);
+  transition-delay: 0.15s;
 }
 
-.opened .flap-right {
-  transform: rotateY(90deg) translateZ(100px) rotateX(-90deg);
-}
-
-.resetting .box-top-wrapper {
-  transform: rotateX(0deg) translateY(0);
+.resetting .box-top-lid {
+  transform: rotateX(90deg) translateZ(90px);
+  transition-delay: 0.3s;
 }
 
 .resetting .box-top-flap {
+  transform: rotateX(-90deg);
+  transition-delay: 0s;
+}
+
+.resetting .flap-front-inner {
   transform: rotateX(0deg);
   transition-delay: 0s;
 }
 
-/* 控制按钮 */
+.resetting .flap-back-inner {
+  transform: rotateX(0deg);
+  transition-delay: 0.05s;
+}
+
+.resetting .flap-left-inner {
+  transform: rotateX(0deg);
+  transition-delay: 0.1s;
+}
+
+.resetting .flap-right-inner {
+  transform: rotateX(0deg);
+  transition-delay: 0.15s;
+}
+
 .controls {
   display: flex;
   gap: 20px;
 }
 
 .btn {
-  padding: 12px 36px;
+  padding: 14px 40px;
   font-size: 1rem;
   font-weight: 300;
-  letter-spacing: 2px;
+  letter-spacing: 3px;
   text-transform: uppercase;
   border: 2px solid #8b7355;
   background-color: transparent;
