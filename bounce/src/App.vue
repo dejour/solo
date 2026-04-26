@@ -47,18 +47,16 @@ const prizes = [
 
 const SECTOR_COUNT = prizes.length
 const SECTOR_ANGLE = (Math.PI * 2) / SECTOR_COUNT
+const WHEEL_RADIUS = 8
 
 let scene = null
 let camera = null
 let renderer = null
 let wheelGroup = null
-let pointerGroup = null
 let animationId = null
 
 let currentRotation = 0
-let targetRotation = 0
-let rotationSpeed = 0
-let isDecelerating = false
+let spinAnimationId = null
 
 function createScene() {
   scene = new THREE.Scene()
@@ -67,13 +65,15 @@ function createScene() {
   const width = canvasContainer.value.clientWidth
   const height = canvasContainer.value.clientHeight
   
-  camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000)
-  camera.position.set(0, 0, 25)
+  camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 1000)
+  camera.position.set(0, 0, 22)
   camera.lookAt(0, 0, 0)
   
   renderer = new THREE.WebGLRenderer({ antialias: true })
   renderer.setSize(width, height)
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
   canvasContainer.value.appendChild(renderer.domElement)
 }
 
@@ -81,16 +81,25 @@ function createLights() {
   const ambientLight = new THREE.AmbientLight(0xffffff, 0.6)
   scene.add(ambientLight)
   
-  const mainLight = new THREE.DirectionalLight(0xffffff, 1.5)
+  const mainLight = new THREE.DirectionalLight(0xffffff, 1.2)
   mainLight.position.set(0, 5, 15)
+  mainLight.castShadow = true
+  mainLight.shadow.mapSize.width = 2048
+  mainLight.shadow.mapSize.height = 2048
+  mainLight.shadow.camera.near = 0.5
+  mainLight.shadow.camera.far = 50
+  mainLight.shadow.camera.left = -15
+  mainLight.shadow.camera.right = 15
+  mainLight.shadow.camera.top = 15
+  mainLight.shadow.camera.bottom = -15
   scene.add(mainLight)
   
-  const fillLight = new THREE.DirectionalLight(0x6699ff, 0.5)
-  fillLight.position.set(-5, -5, 10)
+  const fillLight = new THREE.DirectionalLight(0x6699ff, 0.4)
+  fillLight.position.set(-8, -3, 10)
   scene.add(fillLight)
   
   const rimLight = new THREE.DirectionalLight(0xff9966, 0.3)
-  rimLight.position.set(5, 0, -10)
+  rimLight.position.set(8, 3, -10)
   scene.add(rimLight)
 }
 
@@ -117,21 +126,21 @@ function createWheelTexture() {
     ctx.fill()
     
     ctx.strokeStyle = '#0a0a1a'
-    ctx.lineWidth = 4
+    ctx.lineWidth = 6
     ctx.stroke()
   }
   
   ctx.beginPath()
-  ctx.arc(centerX, centerY, 100, 0, Math.PI * 2)
+  ctx.arc(centerX, centerY, 120, 0, Math.PI * 2)
   ctx.fillStyle = '#1a1a2e'
   ctx.fill()
   ctx.strokeStyle = '#333'
-  ctx.lineWidth = 6
+  ctx.lineWidth = 8
   ctx.stroke()
   
   ctx.beginPath()
-  ctx.arc(centerX, centerY, 50, 0, Math.PI * 2)
-  const gradient = ctx.createRadialGradient(centerX - 15, centerY - 15, 0, centerX, centerY, 50)
+  ctx.arc(centerX, centerY, 60, 0, Math.PI * 2)
+  const gradient = ctx.createRadialGradient(centerX - 15, centerY - 15, 0, centerX, centerY, 60)
   gradient.addColorStop(0, '#FFD700')
   gradient.addColorStop(0.7, '#B8860B')
   gradient.addColorStop(1, '#8B6914')
@@ -147,26 +156,26 @@ function createWheel() {
   wheelGroup = new THREE.Group()
   
   const wheelTexture = createWheelTexture()
-  
-  const wheelRadius = 8
-  const wheelThickness = 0.8
+  const wheelThickness = 1.0
   
   const wheelGeometry = new THREE.CylinderGeometry(
-    wheelRadius, wheelRadius, wheelThickness, 64, 1, false
+    WHEEL_RADIUS, WHEEL_RADIUS, wheelThickness, 64, 1, false
   )
   
   const wheelMaterial = new THREE.MeshStandardMaterial({
     map: wheelTexture,
-    metalness: 0.2,
-    roughness: 0.6,
+    metalness: 0.15,
+    roughness: 0.7,
     side: THREE.DoubleSide
   })
   
   const wheelMesh = new THREE.Mesh(wheelGeometry, wheelMaterial)
   wheelMesh.rotation.x = Math.PI / 2
+  wheelMesh.castShadow = true
+  wheelMesh.receiveShadow = true
   wheelGroup.add(wheelMesh)
   
-  const edgeGeometry = new THREE.TorusGeometry(wheelRadius, 0.15, 16, 100)
+  const edgeGeometry = new THREE.TorusGeometry(WHEEL_RADIUS, 0.2, 24, 128)
   const edgeMaterial = new THREE.MeshStandardMaterial({
     color: 0xffd700,
     metalness: 0.9,
@@ -177,9 +186,10 @@ function createWheel() {
   const edgeMesh = new THREE.Mesh(edgeGeometry, edgeMaterial)
   edgeMesh.rotation.x = Math.PI / 2
   edgeMesh.position.z = wheelThickness / 2
+  edgeMesh.castShadow = true
   wheelGroup.add(edgeMesh)
   
-  const backGeometry = new THREE.CircleGeometry(wheelRadius + 0.2, 64)
+  const backGeometry = new THREE.CircleGeometry(WHEEL_RADIUS + 0.3, 64)
   const backMaterial = new THREE.MeshStandardMaterial({
     color: 0x1a1a2e,
     metalness: 0.1,
@@ -188,10 +198,10 @@ function createWheel() {
   })
   const backMesh = new THREE.Mesh(backGeometry, backMaterial)
   backMesh.rotation.x = Math.PI
-  backMesh.position.z = -wheelThickness / 2 - 0.1
+  backMesh.position.z = -wheelThickness / 2 - 0.15
   wheelGroup.add(backMesh)
   
-  const centerKnobGeometry = new THREE.CylinderGeometry(1.2, 1.2, wheelThickness + 0.2, 32)
+  const centerKnobGeometry = new THREE.CylinderGeometry(1.5, 1.5, wheelThickness + 0.3, 32)
   const centerKnobMaterial = new THREE.MeshStandardMaterial({
     color: 0x1a1a2e,
     metalness: 0.5,
@@ -199,9 +209,10 @@ function createWheel() {
   })
   const centerKnob = new THREE.Mesh(centerKnobGeometry, centerKnobMaterial)
   centerKnob.rotation.x = Math.PI / 2
+  centerKnob.castShadow = true
   wheelGroup.add(centerKnob)
   
-  const goldCapGeometry = new THREE.CylinderGeometry(0.8, 0.8, wheelThickness + 0.4, 32)
+  const goldCapGeometry = new THREE.CylinderGeometry(1.0, 1.0, wheelThickness + 0.5, 32)
   const goldCapMaterial = new THREE.MeshStandardMaterial({
     color: 0xffd700,
     metalness: 0.95,
@@ -211,29 +222,34 @@ function createWheel() {
   })
   const goldCap = new THREE.Mesh(goldCapGeometry, goldCapMaterial)
   goldCap.rotation.x = Math.PI / 2
+  goldCap.castShadow = true
   wheelGroup.add(goldCap)
   
   scene.add(wheelGroup)
 }
 
-function createPointer() {
-  pointerGroup = new THREE.Group()
+function createFixedPointer() {
+  const pointerGroup = new THREE.Group()
+  
+  const pointerLength = WHEEL_RADIUS * 0.9
+  const pointerWidth = 0.5
+  const pointerThickness = 0.35
   
   const pointerShape = new THREE.Shape()
-  pointerShape.moveTo(0, 1.5)
-  pointerShape.lineTo(0.5, 0)
-  pointerShape.lineTo(0.2, -0.3)
-  pointerShape.lineTo(-0.2, -0.3)
-  pointerShape.lineTo(-0.5, 0)
+  pointerShape.moveTo(0, pointerLength)
+  pointerShape.lineTo(pointerWidth / 2, pointerLength * 0.15)
+  pointerShape.lineTo(pointerWidth / 3, 0)
+  pointerShape.lineTo(-pointerWidth / 3, 0)
+  pointerShape.lineTo(-pointerWidth / 2, pointerLength * 0.15)
   pointerShape.closePath()
   
   const extrudeSettings = {
-    steps: 1,
-    depth: 0.3,
+    steps: 2,
+    depth: pointerThickness,
     bevelEnabled: true,
-    bevelThickness: 0.05,
-    bevelSize: 0.05,
-    bevelSegments: 4
+    bevelThickness: 0.08,
+    bevelSize: 0.08,
+    bevelSegments: 6
   }
   
   const pointerGeometry = new THREE.ExtrudeGeometry(pointerShape, extrudeSettings)
@@ -244,61 +260,129 @@ function createPointer() {
     metalness: 0.8,
     roughness: 0.2,
     emissive: 0xe74c3c,
-    emissiveIntensity: 0.2
+    emissiveIntensity: 0.25
   })
   
   const pointerMesh = new THREE.Mesh(pointerGeometry, pointerMaterial)
-  pointerMesh.rotation.x = 0
-  pointerMesh.position.set(0, 9, 1.5)
+  pointerMesh.rotation.x = Math.PI / 2
+  pointerMesh.position.z = pointerThickness + 0.5
+  pointerMesh.position.y = -pointerLength / 2 + (pointerLength * 0.15) / 2
   pointerMesh.castShadow = true
-  
   pointerGroup.add(pointerMesh)
   
-  const baseGeometry = new THREE.CylinderGeometry(0.6, 0.8, 0.4, 32)
+  const baseWidth = pointerWidth * 2.5
+  const baseHeight = pointerLength * 0.25
+  
+  const baseShape = new THREE.Shape()
+  baseShape.moveTo(-baseWidth / 2, 0)
+  baseShape.lineTo(baseWidth / 2, 0)
+  baseShape.lineTo(baseWidth / 2.5, -baseHeight)
+  baseShape.lineTo(-baseWidth / 2.5, -baseHeight)
+  baseShape.closePath()
+  
+  const baseExtrudeSettings = {
+    steps: 1,
+    depth: pointerThickness * 0.8,
+    bevelEnabled: true,
+    bevelThickness: 0.05,
+    bevelSize: 0.05,
+    bevelSegments: 4
+  }
+  
+  const baseGeometry = new THREE.ExtrudeGeometry(baseShape, baseExtrudeSettings)
+  baseGeometry.center()
+  
   const baseMaterial = new THREE.MeshStandardMaterial({
     color: 0x2c3e50,
     metalness: 0.7,
     roughness: 0.3
   })
+  
   const baseMesh = new THREE.Mesh(baseGeometry, baseMaterial)
-  baseMesh.position.set(0, 9, 1.3)
+  baseMesh.rotation.x = Math.PI / 2
+  baseMesh.position.z = pointerThickness + 0.3
+  baseMesh.position.y = pointerLength * 0.85
+  baseMesh.castShadow = true
   pointerGroup.add(baseMesh)
+  
+  const highlightGeometry = new THREE.BoxGeometry(pointerWidth * 0.3, pointerLength * 0.6, 0.1)
+  const highlightMaterial = new THREE.MeshStandardMaterial({
+    color: 0xff6b6b,
+    metalness: 0.5,
+    roughness: 0.4,
+    transparent: true,
+    opacity: 0.6
+  })
+  const highlightMesh = new THREE.Mesh(highlightGeometry, highlightMaterial)
+  highlightMesh.rotation.x = Math.PI / 2
+  highlightMesh.position.z = pointerThickness + 0.75
+  highlightMesh.position.y = -pointerLength * 0.2
+  pointerGroup.add(highlightMesh)
   
   scene.add(pointerGroup)
 }
 
 function createBackground() {
-  const particleCount = 200
+  const particleCount = 300
   const geometry = new THREE.BufferGeometry()
   const positions = new Float32Array(particleCount * 3)
+  const colors = new Float32Array(particleCount * 3)
   
   for (let i = 0; i < particleCount * 3; i += 3) {
-    positions[i] = (Math.random() - 0.5) * 60
-    positions[i + 1] = (Math.random() - 0.5) * 60
-    positions[i + 2] = (Math.random() - 0.5) * 30 - 15
+    positions[i] = (Math.random() - 0.5) * 80
+    positions[i + 1] = (Math.random() - 0.5) * 80
+    positions[i + 2] = (Math.random() - 0.5) * 40 - 20
+    
+    const colorChoice = Math.random()
+    if (colorChoice < 0.3) {
+      colors[i] = 0.4
+      colors[i + 1] = 0.6
+      colors[i + 2] = 1.0
+    } else if (colorChoice < 0.6) {
+      colors[i] = 1.0
+      colors[i + 1] = 0.85
+      colors[i + 2] = 0.4
+    } else {
+      colors[i] = 0.8
+      colors[i + 1] = 0.8
+      colors[i + 2] = 1.0
+    }
   }
   
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   
   const material = new THREE.PointsMaterial({
-    color: 0x6699ff,
-    size: 0.15,
+    size: 0.2,
+    vertexColors: true,
     transparent: true,
-    opacity: 0.6
+    opacity: 0.7,
+    blending: THREE.AdditiveBlending
   })
   
   const particles = new THREE.Points(geometry, material)
   scene.add(particles)
 }
 
-function calculateWinningPrize() {
-  let normalizedRotation = currentRotation % (Math.PI * 2)
+function calculateWinningSector(rotation) {
+  let normalizedRotation = rotation % (Math.PI * 2)
   if (normalizedRotation < 0) {
     normalizedRotation += Math.PI * 2
   }
   
-  const winIndex = Math.floor(normalizedRotation / SECTOR_ANGLE) % SECTOR_COUNT
-  return prizes[winIndex]
+  const pointerAngle = Math.PI / 2
+  
+  let effectiveAngle = (normalizedRotation + pointerAngle) % (Math.PI * 2)
+  if (effectiveAngle < 0) {
+    effectiveAngle += Math.PI * 2
+  }
+  
+  const sectorIndex = Math.floor(effectiveAngle / SECTOR_ANGLE) % SECTOR_COUNT
+  return prizes[sectorIndex]
+}
+
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3)
 }
 
 function startSpin() {
@@ -307,49 +391,44 @@ function startSpin() {
   isSpinning.value = true
   showResult.value = false
   
-  const minRotations = 8
-  const maxRotations = 15
-  const additionalRotations = minRotations + Math.random() * (maxRotations - minRotations)
+  const targetSectorIndex = Math.floor(Math.random() * SECTOR_COUNT)
   
-  const targetSector = Math.floor(Math.random() * SECTOR_COUNT)
-  const targetAngleOffset = targetSector * SECTOR_ANGLE + SECTOR_ANGLE / 2
+  const sectorCenterAngle = targetSectorIndex * SECTOR_ANGLE + SECTOR_ANGLE / 2
+  const pointerAngle = Math.PI / 2
   
-  targetRotation = currentRotation + additionalRotations * Math.PI * 2 + targetAngleOffset
+  let requiredAngle = (sectorCenterAngle - pointerAngle) % (Math.PI * 2)
+  if (requiredAngle < 0) {
+    requiredAngle += Math.PI * 2
+  }
   
-  rotationSpeed = Math.PI * 0.25
-  isDecelerating = false
+  const minFullRotations = 6
+  const maxFullRotations = 12
+  const fullRotations = minFullRotations + Math.random() * (maxFullRotations - minFullRotations)
   
-  animateSpin()
-}
-
-function animateSpin() {
-  if (!isSpinning.value) return
+  const startRotation = currentRotation
+  const targetRotationValue = startRotation + fullRotations * Math.PI * 2 + requiredAngle
+  const totalDelta = targetRotationValue - startRotation
   
-  if (!isDecelerating) {
-    currentRotation += rotationSpeed
+  let frameCount = 0
+  const totalFrames = Math.floor(240 + Math.random() * 120)
+  
+  function animateSpinFrame() {
+    if (!isSpinning.value) return
     
-    const remainingAngle = targetRotation - currentRotation
-    const decelerationStartAngle = Math.PI * 8
+    const progress = Math.min(frameCount / totalFrames, 1)
+    const easedProgress = easeOutCubic(progress)
     
-    if (remainingAngle < decelerationStartAngle && remainingAngle > 0) {
-      isDecelerating = true
+    currentRotation = startRotation + totalDelta * easedProgress
+    
+    if (wheelGroup) {
+      wheelGroup.rotation.z = -currentRotation
     }
-  } else {
-    const remainingAngle = targetRotation - currentRotation
     
-    if (remainingAngle > 0.005) {
-      const decelerationRate = 0.985
-      rotationSpeed *= decelerationRate
-      
-      const minSpeed = 0.002
-      if (rotationSpeed < minSpeed) rotationSpeed = minSpeed
-      
-      currentRotation += rotationSpeed
-    } else {
-      currentRotation = targetRotation
+    if (frameCount >= totalFrames) {
+      currentRotation = targetRotationValue
       isSpinning.value = false
       
-      const prize = calculateWinningPrize()
+      const prize = calculateWinningSector(currentRotation)
       currentPrize.value = prize
       
       setTimeout(() => {
@@ -358,13 +437,12 @@ function animateSpin() {
       
       return
     }
+    
+    frameCount++
+    spinAnimationId = requestAnimationFrame(animateSpinFrame)
   }
   
-  if (wheelGroup) {
-    wheelGroup.rotation.z = currentRotation
-  }
-  
-  animationId = requestAnimationFrame(animateSpin)
+  animateSpinFrame()
 }
 
 function closeModal() {
@@ -373,6 +451,10 @@ function closeModal() {
 
 function animate() {
   animationId = requestAnimationFrame(animate)
+  
+  if (!isSpinning.value && wheelGroup) {
+    wheelGroup.rotation.z = -currentRotation
+  }
   
   renderer.render(scene, camera)
 }
@@ -393,7 +475,7 @@ onMounted(() => {
   createLights()
   createBackground()
   createWheel()
-  createPointer()
+  createFixedPointer()
   
   window.addEventListener('resize', onResize)
   
@@ -405,6 +487,10 @@ onUnmounted(() => {
   
   if (animationId) {
     cancelAnimationFrame(animationId)
+  }
+  
+  if (spinAnimationId) {
+    cancelAnimationFrame(spinAnimationId)
   }
   
   if (renderer) {
