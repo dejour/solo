@@ -20,61 +20,78 @@ function App() {
   const [status, setStatus] = useState('准备就绪 - 魔方已复原');
   const [currentMoveIndex, setCurrentMoveIndex] = useState(-1);
   const [isSolving, setIsSolving] = useState(false);
-  const [currentRotatingLayer, setCurrentRotatingLayer] = useState(null);
-  const [layerRotationAngle, setLayerRotationAngle] = useState(0);
+  const [animationState, setAnimationState] = useState(null);
   
   const isDragging = useRef(false);
   const lastMousePos = useRef({ x: 0, y: 0 });
-  const animationTimeoutRef = useRef(null);
-
-  const isCubieInLayer = (cubie, layer) => {
-    if (!layer) return false;
-    const { face, index } = layer;
-    
-    switch (face) {
-      case 'U': return cubie.position.y === index;
-      case 'D': return cubie.position.y === -index;
-      case 'F': return cubie.position.z === index;
-      case 'B': return cubie.position.z === -index;
-      case 'R': return cubie.position.x === index;
-      case 'L': return cubie.position.x === -index;
-      default: return false;
-    }
-  };
-
-  const getLayerRotationTransform = (layer, angle, direction) => {
-    if (!layer || angle === 0) return '';
-    
-    const actualAngle = direction === 1 ? angle : -angle;
-    
-    switch (layer.face) {
-      case 'U': return `rotateY(${actualAngle}deg)`;
-      case 'D': return `rotateY(${-actualAngle}deg)`;
-      case 'F': return `rotateZ(${-actualAngle}deg)`;
-      case 'B': return `rotateZ(${actualAngle}deg)`;
-      case 'R': return `rotateX(${actualAngle}deg)`;
-      case 'L': return `rotateX(${-actualAngle}deg)`;
-      default: return '';
-    }
-  };
 
   const getCubieTransform = (cubie) => {
-    const x = cubie.position.x * OFFSET;
-    const y = -cubie.position.y * OFFSET;
-    const z = cubie.position.z * OFFSET;
+    let x, y, z;
     
-    let transform = `translate3d(${x}px, ${y}px, ${z}px)`;
-    
-    if (currentRotatingLayer && isCubieInLayer(cubie, currentRotatingLayer.layer)) {
-      const layerTransform = getLayerRotationTransform(
-        currentRotatingLayer.layer, 
-        layerRotationAngle,
-        currentRotatingLayer.direction
-      );
-      transform += ` ${layerTransform}`;
+    if (animationState && animationState.cubieAnimations) {
+      const cubieKey = `${cubie.position.x}-${cubie.position.y}-${cubie.position.z}`;
+      const anim = animationState.cubieAnimations[cubieKey];
+      
+      if (anim) {
+        const t = animationState.progress;
+        const easeT = 1 - Math.pow(1 - t, 3);
+        x = anim.startX + (anim.endX - anim.startX) * easeT;
+        y = anim.startY + (anim.endY - anim.startY) * easeT;
+        z = anim.startZ + (anim.endZ - anim.startZ) * easeT;
+      } else {
+        x = cubie.position.x * OFFSET;
+        y = -cubie.position.y * OFFSET;
+        z = cubie.position.z * OFFSET;
+      }
+    } else {
+      x = cubie.position.x * OFFSET;
+      y = -cubie.position.y * OFFSET;
+      z = cubie.position.z * OFFSET;
     }
     
-    return transform;
+    return `translate3d(${x}px, ${y}px, ${z}px)`;
+  };
+
+  const calculateAnimationPositions = (move, currentCube) => {
+    const cubieAnimations = {};
+    const newCube = rotateLayer(currentCube, move.layer, move.direction);
+    
+    currentCube.forEach((startCubie) => {
+      const startKey = `${startCubie.position.x}-${startCubie.position.y}-${startCubie.position.z}`;
+      
+      const startX = startCubie.position.x * OFFSET;
+      const startY = -startCubie.position.y * OFFSET;
+      const startZ = startCubie.position.z * OFFSET;
+      
+      const endCubie = newCube.find(c => {
+        const originalColors = startCubie.colors;
+        const targetColors = c.colors;
+        
+        if (Object.keys(originalColors).length !== Object.keys(targetColors).length) {
+          return false;
+        }
+        
+        for (const face in originalColors) {
+          if (originalColors[face] !== targetColors[face]) {
+            return false;
+          }
+        }
+        return true;
+      });
+      
+      if (endCubie) {
+        const endX = endCubie.position.x * OFFSET;
+        const endY = -endCubie.position.y * OFFSET;
+        const endZ = endCubie.position.z * OFFSET;
+        
+        cubieAnimations[startKey] = {
+          startX, startY, startZ,
+          endX, endY, endZ
+        };
+      }
+    });
+    
+    return { cubieAnimations, newCube };
   };
 
   const getFaceColor = (cubie, face) => {
@@ -146,10 +163,14 @@ function App() {
     };
   }, [handleMouseMove, handleMouseUp, handleTouchMove, handleTouchEnd]);
 
-  const animateLayerRotation = useCallback((move, duration = 300) => {
+  const animateLayerRotation = useCallback((move, duration = 400) => {
     return new Promise((resolve) => {
-      setCurrentRotatingLayer(move);
-      setLayerRotationAngle(0);
+      const { cubieAnimations, newCube } = calculateAnimationPositions(move, cube);
+      
+      setAnimationState({
+        cubieAnimations,
+        progress: 0
+      });
       
       const startTime = performance.now();
       
@@ -157,29 +178,25 @@ function App() {
         const elapsed = currentTime - startTime;
         const progress = Math.min(elapsed / duration, 1);
         
-        const easeOutCubic = 1 - Math.pow(1 - progress, 3);
-        const angle = easeOutCubic * 90;
-        
-        setLayerRotationAngle(angle);
+        setAnimationState(prev => ({
+          ...prev,
+          progress
+        }));
         
         if (progress < 1) {
           requestAnimationFrame(animate);
         } else {
-          setCube(prev => rotateLayer(prev, move.layer, move.direction));
-          
-          setTimeout(() => {
-            setCurrentRotatingLayer(null);
-            setLayerRotationAngle(0);
-            resolve();
-          }, 50);
+          setCube(newCube);
+          setAnimationState(null);
+          resolve();
         }
       };
       
       requestAnimationFrame(animate);
     });
-  }, []);
+  }, [cube]);
 
-  const executeMove = useCallback((move, delay = 300) => {
+  const executeMove = useCallback((move, delay = 400) => {
     return animateLayerRotation(move, delay);
   }, [animateLayerRotation]);
 
@@ -188,10 +205,6 @@ function App() {
     
     setIsAnimating(true);
     setStatus('正在打乱魔方...');
-    
-    if (animationTimeoutRef.current) {
-      clearTimeout(animationTimeoutRef.current);
-    }
     
     let currentCube = cube;
     let moves = generateScrambleMoves(25);
@@ -212,13 +225,13 @@ function App() {
     
     for (let i = 0; i < moves.length; i++) {
       setCurrentMoveIndex(i);
-      await executeMove(moves[i], 300);
+      await executeMove(moves[i], 400);
     }
     
     setCurrentMoveIndex(-1);
     setIsAnimating(false);
     setIsSolving(false);
-    setStatus(`已完成 ${moves.length} 步打乱 - 点击“复原”按打乱步骤逆序还原`);
+    setStatus(`已完成 ${moves.length} 步打乱 - 点击"复原"按打乱步骤逆序还原`);
   };
 
   const handleSolve = async () => {
@@ -232,7 +245,7 @@ function App() {
     
     for (let i = 0; i < invertedMoves.length; i++) {
       setCurrentMoveIndex(scrambleMoves.length - 1 - i);
-      await executeMove(invertedMoves[i], 300);
+      await executeMove(invertedMoves[i], 400);
     }
     
     setCurrentMoveIndex(-1);
@@ -243,18 +256,12 @@ function App() {
   };
 
   const handleReset = () => {
-    if (isAnimating) {
-      if (animationTimeoutRef.current) {
-        clearTimeout(animationTimeoutRef.current);
-      }
-    }
     setCube(createSolvedCube());
     setScrambleMoves([]);
     setIsAnimating(false);
     setIsSolving(false);
     setCurrentMoveIndex(-1);
-    setCurrentRotatingLayer(null);
-    setLayerRotationAngle(0);
+    setAnimationState(null);
     setStatus('准备就绪 - 魔方已复原');
   };
 
@@ -355,9 +362,7 @@ function App() {
                 top: '50%',
                 marginLeft: -CUBIE_SIZE / 2,
                 marginTop: -CUBIE_SIZE / 2,
-                transition: currentRotatingLayer && isCubieInLayer(cubie, currentRotatingLayer.layer) 
-                  ? 'none' 
-                  : 'transform 0.3s ease'
+                transition: 'none'
               }}
             >
               <div 
