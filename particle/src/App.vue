@@ -10,7 +10,7 @@
         <label>粒子数量: {{ particleCount }}</label>
         <input
           type="range"
-          v-model="particleCount"
+          v-model.number="particleCount"
           min="100"
           max="5000"
           step="100"
@@ -21,7 +21,7 @@
         <label>粒子速度: {{ particleSpeed }}</label>
         <input
           type="range"
-          v-model="particleSpeed"
+          v-model.number="particleSpeed"
           min="0.5"
           max="5"
           step="0.1"
@@ -31,7 +31,7 @@
         <label>障碍物半径: {{ obstacleRadius }}</label>
         <input
           type="range"
-          v-model="obstacleRadius"
+          v-model.number="obstacleRadius"
           min="20"
           max="150"
           step="5"
@@ -95,20 +95,23 @@ class Particle {
 
   // 更新粒子位置和速度
   update() {
-    // 基本向右的速度
-    const baseSpeed = particleSpeed.value
+    // 基本向右的速度（显式转换为数值，双重保障）
+    const baseSpeed = Number(particleSpeed.value)
+    
+    // 障碍物半径（显式转换为数值，双重保障）
+    const obstacleR = Number(obstacleRadius.value)
 
     // 计算与障碍物的距离和方向
     const dx = this.x - obstacle.value.x
     const dy = this.y - obstacle.value.y
     const distance = Math.sqrt(dx * dx + dy * dy)
 
-    if (distance < obstacleRadius.value + 50) {
+    if (distance < obstacleR + 50) {
       // 粒子接近障碍物，应用绕行力
       const angle = Math.atan2(dy, dx)
       
       // 计算排斥力 - 与距离成反比
-      const force = Math.pow(1 - distance / (obstacleRadius.value + 50), 2) * 5
+      const force = Math.pow(1 - distance / (obstacleR + 50), 2) * 5
       
       // 根据粒子在障碍物的上下位置决定绕行方向
       // 下方的粒子向下绕行，上方的粒子向上绕行
@@ -226,9 +229,12 @@ const handleCanvasMouseMove = (event) => {
 
 // 绘制障碍物
 const drawObstacle = (ctx) => {
+  // 显式转换为数值，双重保障
+  const obstacleR = Number(obstacleRadius.value)
+  
   // 绘制障碍物边界（半透明蓝色圆环）
   ctx.beginPath()
-  ctx.arc(obstacle.value.x, obstacle.value.y, obstacleRadius.value, 0, Math.PI * 2)
+  ctx.arc(obstacle.value.x, obstacle.value.y, obstacleR, 0, Math.PI * 2)
   ctx.strokeStyle = 'rgba(59, 130, 246, 0.8)'
   ctx.lineWidth = 3
   ctx.stroke()
@@ -239,7 +245,7 @@ const drawObstacle = (ctx) => {
 
   // 绘制障碍物影响区域（更淡的圆环）
   ctx.beginPath()
-  ctx.arc(obstacle.value.x, obstacle.value.y, obstacleRadius.value + 50, 0, Math.PI * 2)
+  ctx.arc(obstacle.value.x, obstacle.value.y, obstacleR + 50, 0, Math.PI * 2)
   ctx.strokeStyle = 'rgba(59, 130, 246, 0.2)'
   ctx.lineWidth = 1
   ctx.stroke()
@@ -253,20 +259,24 @@ const drawObstacle = (ctx) => {
 
 // 动画循环
 const animate = () => {
-  // 清除画布 - 使用半透明黑色创建轨迹效果
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.15)'
-  ctx.fillRect(0, 0, canvasWidth, canvasHeight)
+  try {
+    // 清除画布 - 使用半透明黑色创建轨迹效果
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.15)'
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight)
 
-  // 更新和绘制所有粒子
-  for (const particle of particles) {
-    particle.update()
-    particle.draw(ctx)
+    // 更新和绘制所有粒子
+    for (const particle of particles) {
+      particle.update()
+      particle.draw(ctx)
+    }
+
+    // 绘制障碍物（最后绘制，确保在粒子上方）
+    drawObstacle(ctx)
+  } catch (error) {
+    console.error('动画帧执行错误:', error)
   }
 
-  // 绘制障碍物（最后绘制，确保在粒子上方）
-  drawObstacle(ctx)
-
-  // 继续动画
+  // 继续动画（即使出错也要继续下一帧）
   animationId = requestAnimationFrame(animate)
 }
 
