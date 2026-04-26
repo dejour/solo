@@ -20,9 +20,9 @@
           <g v-for="row in 8" :key="'h-' + row">
             <line 
               :x1="cellSize/2" 
-              :y1="cellSize/2 + (row + 1) * cellSize" 
+              :y1="cellSize/2 + row * cellSize" 
               :x2="boardWidth - cellSize/2" 
-              :y2="cellSize/2 + (row + 1) * cellSize" 
+              :y2="cellSize/2 + row * cellSize" 
               :stroke="lineColor" 
               :stroke-width="lineWidth"
             />
@@ -30,17 +30,17 @@
           
           <g v-for="col in 7" :key="'v-' + col">
             <line 
-              :x1="cellSize/2 + (col + 1) * cellSize" 
+              :x1="cellSize/2 + col * cellSize" 
               :y1="cellSize/2" 
-              :x2="cellSize/2 + (col + 1) * cellSize" 
+              :x2="cellSize/2 + col * cellSize" 
               :y2="cellSize/2 + 4 * cellSize" 
               :stroke="lineColor" 
               :stroke-width="lineWidth"
             />
             <line 
-              :x1="cellSize/2 + (col + 1) * cellSize" 
+              :x1="cellSize/2 + col * cellSize" 
               :y1="cellSize/2 + 5 * cellSize" 
-              :x2="cellSize/2 + (col + 1) * cellSize" 
+              :x2="cellSize/2 + col * cellSize" 
               :y2="boardHeight - cellSize/2" 
               :stroke="lineColor" 
               :stroke-width="lineWidth"
