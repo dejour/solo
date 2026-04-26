@@ -8,7 +8,7 @@
           :min="minCircles" 
           :max="maxCircles" 
           v-model.number="circleCount"
-          @input="updateCircles"
+          @input="onCircleCountChange"
         />
       </label>
       <button @click="resetAnimation">重置</button>
@@ -32,54 +32,27 @@ const isPlaying = ref(true)
 let ctx = null
 let animationId = null
 let time = 0
-let path = []
+let drawingPath = []
 let fourierCoefficients = []
 
-const targetShape = [
-  { x: 0, y: 0 },
-  { x: 100, y: 50 },
-  { x: 150, y: 0 },
-  { x: 100, y: -50 },
-  { x: 0, y: 0 },
-  { x: -100, y: 50 },
-  { x: -150, y: 0 },
-  { x: -100, y: -50 },
-  { x: 0, y: 0 }
-]
+const targetPoints = generateHeartShape()
 
-function generatePath() {
-  path = []
-  const numPoints = 200
+function generateHeartShape() {
+  const points = []
+  const numPoints = 300
   
   for (let i = 0; i < numPoints; i++) {
-    const t = i / numPoints
-    const { x, y } = getPointFromShape(t)
-    path.push({ x, y })
+    const t = (i / numPoints) * 2 * Math.PI
+    const x = 16 * Math.pow(Math.sin(t), 3)
+    const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))
+    points.push({ x: x * 8, y: y * 8 })
   }
+  
+  return points
 }
 
-function getPointFromShape(t) {
-  const shape = targetShape
-  const totalSegments = shape.length - 1
-  const segmentProgress = t * totalSegments
-  const segmentIndex = Math.floor(segmentProgress)
-  const localProgress = segmentProgress - segmentIndex
-  
-  if (segmentIndex >= totalSegments) {
-    return shape[totalSegments]
-  }
-  
-  const p1 = shape[segmentIndex]
-  const p2 = shape[segmentIndex + 1]
-  
-  return {
-    x: p1.x + (p2.x - p1.x) * localProgress,
-    y: p1.y + (p2.y - p1.y) * localProgress
-  }
-}
-
-function computeDFT(pathData) {
-  const N = pathData.length
+function computeDFT() {
+  const N = targetPoints.length
   const coefficients = []
   
   for (let k = 0; k < N; k++) {
@@ -88,8 +61,8 @@ function computeDFT(pathData) {
     
     for (let n = 0; n < N; n++) {
       const angle = (2 * Math.PI * k * n) / N
-      re += pathData[n].x * Math.cos(angle) + pathData[n].y * Math.sin(angle)
-      im += pathData[n].y * Math.cos(angle) - pathData[n].x * Math.sin(angle)
+      re += targetPoints[n].x * Math.cos(angle) + targetPoints[n].y * Math.sin(angle)
+      im += targetPoints[n].y * Math.cos(angle) - targetPoints[n].x * Math.sin(angle)
     }
     
     re = re / N
@@ -97,34 +70,83 @@ function computeDFT(pathData) {
     
     const amplitude = Math.sqrt(re * re + im * im)
     const phase = Math.atan2(im, re)
-    const frequency = k
+    
+    let freq = k
+    if (k > N / 2) {
+      freq = k - N
+    }
     
     coefficients.push({
       re,
       im,
       amplitude,
       phase,
-      frequency
+      frequency: freq
     })
   }
   
   return coefficients
 }
 
-function sortCoefficients(coeffs) {
-  return coeffs.sort((a, b) => b.amplitude - a.amplitude)
+function reorganizeCoefficients(coeffs) {
+  const N = coeffs.length
+  const result = []
+  
+  result.push(coeffs[0])
+  
+  for (let k = 1; k <= Math.floor(N / 2); k++) {
+    const positiveIndex = k
+    const negativeIndex = N - k
+    
+    const positiveCoeff = coeffs[positiveIndex]
+    const negativeCoeff = coeffs[negativeIndex]
+    
+    if (positiveCoeff && positiveCoeff.amplitude > 0.01) {
+      result.push({
+        ...positiveCoeff,
+        frequency: k
+      })
+    }
+    
+    if (negativeCoeff && negativeCoeff.amplitude > 0.01 && k !== N - k) {
+      result.push({
+        ...negativeCoeff,
+        frequency: -k
+      })
+    }
+  }
+  
+  return result
 }
 
-function updateCircles() {
-  generatePath()
-  fourierCoefficients = computeDFT(path)
-  fourierCoefficients = sortCoefficients(fourierCoefficients)
-  path = []
+function sortByFrequency(coeffs) {
+  return coeffs.sort((a, b) => {
+    const absA = Math.abs(a.frequency)
+    const absB = Math.abs(b.frequency)
+    
+    if (absA !== absB) {
+      return absA - absB
+    }
+    
+    return a.frequency - b.frequency
+  })
+}
+
+function updateCoefficients() {
+  const rawCoeffs = computeDFT()
+  const reorganized = reorganizeCoefficients(rawCoeffs)
+  fourierCoefficients = sortByFrequency(reorganized)
+}
+
+function onCircleCountChange() {
+  resetAnimation()
 }
 
 function resetAnimation() {
   time = 0
-  path = []
+  drawingPath = []
+  ctx.fillStyle = 'rgba(26, 26, 46, 1)'
+  ctx.fillRect(0, 0, canvasWidth, canvasHeight)
 }
 
 function togglePlay() {
@@ -137,72 +159,84 @@ function togglePlay() {
 function draw() {
   if (!ctx) return
   
-  ctx.fillStyle = 'rgba(26, 26, 46, 0.1)'
+  ctx.fillStyle = 'rgba(26, 26, 46, 0.15)'
   ctx.fillRect(0, 0, canvasWidth, canvasHeight)
   
   const centerX = canvasWidth / 2
   const centerY = canvasHeight / 2
   
-  let x = centerX
-  let y = centerY
+  let currentX = centerX
+  let currentY = centerY
   const numCircles = Math.min(circleCount.value, fourierCoefficients.length)
   
   for (let i = 0; i < numCircles; i++) {
     const coeff = fourierCoefficients[i]
-    const prevX = x
-    const prevY = y
+    const prevX = currentX
+    const prevY = currentY
     
-    const frequency = coeff.frequency
-    const amplitude = coeff.amplitude
-    const phase = coeff.phase
+    const angle = coeff.frequency * time + coeff.phase
     
-    const angle = frequency * time + phase
+    const nextX = prevX + coeff.amplitude * Math.cos(angle)
+    const nextY = prevY + coeff.amplitude * Math.sin(angle)
     
-    x += amplitude * Math.cos(angle)
-    y += amplitude * Math.sin(angle)
+    if (coeff.amplitude > 0.5) {
+      ctx.strokeStyle = `rgba(100, 150, 255, ${Math.max(0.1, 0.6 - i * 0.02)})`
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.arc(prevX, prevY, coeff.amplitude, 0, 2 * Math.PI)
+      ctx.stroke()
+    }
     
-    ctx.strokeStyle = `rgba(100, 150, 255, ${0.5 - i * 0.01})`
+    ctx.strokeStyle = 'rgba(200, 200, 200, 0.8)'
     ctx.lineWidth = 1.5
     ctx.beginPath()
-    ctx.arc(prevX, prevY, amplitude, 0, 2 * Math.PI)
-    ctx.stroke()
-    
-    ctx.strokeStyle = 'rgba(200, 200, 200, 0.7)'
-    ctx.lineWidth = 1
-    ctx.beginPath()
     ctx.moveTo(prevX, prevY)
-    ctx.lineTo(x, y)
+    ctx.lineTo(nextX, nextY)
     ctx.stroke()
-  }
-  
-  if (path.length === 0 || 
-      Math.abs(path[path.length - 1].x - x) > 0.1 || 
-      Math.abs(path[path.length - 1].y - y) > 0.1) {
-    path.push({ x, y })
-  }
-  
-  if (path.length > 1) {
-    ctx.strokeStyle = '#ff6b6b'
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.moveTo(path[0].x, path[0].y)
     
-    for (let i = 1; i < path.length; i++) {
-      ctx.lineTo(path[i].x, path[i].y)
+    currentX = nextX
+    currentY = nextY
+  }
+  
+  const lastPoint = drawingPath[drawingPath.length - 1]
+  if (!lastPoint || 
+      Math.abs(lastPoint.x - currentX) > 0.5 || 
+      Math.abs(lastPoint.y - currentY) > 0.5) {
+    drawingPath.push({ x: currentX, y: currentY })
+  }
+  
+  if (drawingPath.length > 1) {
+    ctx.strokeStyle = '#ff6b6b'
+    ctx.lineWidth = 2.5
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.beginPath()
+    ctx.moveTo(drawingPath[0].x, drawingPath[0].y)
+    
+    for (let i = 1; i < drawingPath.length; i++) {
+      ctx.lineTo(drawingPath[i].x, drawingPath[i].y)
     }
     ctx.stroke()
   }
   
   ctx.fillStyle = '#ff6b6b'
   ctx.beginPath()
-  ctx.arc(x, y, 5, 0, 2 * Math.PI)
+  ctx.arc(currentX, currentY, 6, 0, 2 * Math.PI)
   ctx.fill()
   
-  time += 0.02
+  ctx.strokeStyle = '#ffffff'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.arc(currentX, currentY, 6, 0, 2 * Math.PI)
+  ctx.stroke()
+  
+  time += 0.008
   
   if (time > 2 * Math.PI) {
     time = 0
-    path = []
+    drawingPath = []
+    ctx.fillStyle = 'rgba(26, 26, 46, 1)'
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight)
   }
 }
 
@@ -215,10 +249,7 @@ function animate() {
 
 onMounted(() => {
   ctx = canvas.value.getContext('2d')
-  generatePath()
-  fourierCoefficients = computeDFT(path)
-  fourierCoefficients = sortCoefficients(fourierCoefficients)
-  path = []
+  updateCoefficients()
   
   ctx.fillStyle = 'rgba(26, 26, 46, 1)'
   ctx.fillRect(0, 0, canvasWidth, canvasHeight)
@@ -233,7 +264,7 @@ onUnmounted(() => {
 })
 
 watch(circleCount, () => {
-  updateCircles()
+  onCircleCountChange()
 })
 </script>
 
