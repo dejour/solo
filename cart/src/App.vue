@@ -430,6 +430,7 @@ onUnmounted(() => {
   box-shadow: 
     0 2px 8px rgba(255, 217, 61, 0.5),
     inset 0 1px 3px rgba(255, 255, 255, 0.5);
+  pointer-events: none;
 }
 
 .red-packet::after {
@@ -446,6 +447,7 @@ onUnmounted(() => {
 .packet-content {
   position: relative;
   z-index: 1;
+  pointer-events: none;
 }
 
 .packet-text {
