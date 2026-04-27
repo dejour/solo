@@ -23,10 +23,11 @@
             class="particle"
             :style="{
               '--color': particle.color,
-              '--angle': particle.angle + 'deg',
+              '--x': particle.x + 'px',
+              '--y': particle.y + 'px',
+              '--size': particle.size + 'px',
               '--delay': particle.delay + 'ms',
-              '--distance': particle.distance + 'px',
-              '--size': particle.size + 'px'
+              '--opacity-delay': particle.opacityDelay + 'ms'
             }"
           ></div>
         </div>
@@ -37,7 +38,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, nextTick } from 'vue'
 
 const props = defineProps({
   initialLiked: {
@@ -61,26 +62,32 @@ const particles = ref([])
 const generateParticles = () => {
   const colors = [
     '#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', '#98D8C8',
-    '#F7DC6F', '#BB8FCE', '#85C1E9', '#F1948A', '#82E0AA'
+    '#F7DC6F', '#BB8FCE', '#85C1E9', '#F1948A', '#82E0AA',
+    '#FF69B4', '#00CED1', '#FFD700', '#FF4500', '#9370DB'
   ]
   
   const newParticles = []
-  const particleCount = 12
+  const particleCount = 20
   
   for (let i = 0; i < particleCount; i++) {
-    const angle = (360 / particleCount) * i + (Math.random() * 10 - 5)
-    const distance = 25 + Math.random() * 25
-    const size = 3 + Math.random() * 4
+    const angle = (360 / particleCount) * i + (Math.random() * 15 - 7.5)
+    const angleRad = (angle * Math.PI) / 180
+    const distance = 35 + Math.random() * 30
+    const x = Math.cos(angleRad) * distance
+    const y = Math.sin(angleRad) * distance
+    const size = 5 + Math.random() * 6
     const color = colors[Math.floor(Math.random() * colors.length)]
-    const delay = Math.random() * 50
+    const delay = Math.random() * 30
+    const opacityDelay = 100 + Math.random() * 100
     
     newParticles.push({
       id: i,
-      angle,
-      distance,
+      x,
+      y,
       size,
       color,
-      delay
+      delay,
+      opacityDelay
     })
   }
   
@@ -113,7 +120,7 @@ const toggleLike = async () => {
     setTimeout(() => {
       showParticles.value = false
       isAnimating.value = false
-    }, 600)
+    }, 800)
   } else {
     isLiked.value = false
     likeCount.value--
@@ -202,6 +209,7 @@ const toggleLike = async () => {
   width: 0;
   height: 0;
   pointer-events: none;
+  overflow: visible;
 }
 
 .particle {
@@ -212,29 +220,42 @@ const toggleLike = async () => {
   border-radius: 50%;
   top: 0;
   left: 0;
-  transform: translate(-50%, -50%);
-  animation: particleExplode 0.6s ease-out forwards;
+  transform: translate(-50%, -50%) scale(0);
+  opacity: 0;
+  animation: particleBurst 0.7s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
   animation-delay: var(--delay);
+  box-shadow: 0 0 6px var(--color), 0 0 10px var(--color);
 }
 
-@keyframes particleExplode {
+@keyframes particleBurst {
   0% {
     opacity: 0;
     transform: translate(-50%, -50%) scale(0);
   }
-  20% {
+  10% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.2);
+  }
+  30% {
     opacity: 1;
     transform: 
-      calc(-50% + cos(var(--angle) * 0.0174533) * var(--distance) * 0.3) 
-      calc(-50% + sin(var(--angle) * 0.0174533) * var(--distance) * 0.3)
+      calc(-50% + var(--x) * 0.4)
+      calc(-50% + var(--y) * 0.4)
       scale(1);
+  }
+  60% {
+    opacity: 0.8;
+    transform: 
+      calc(-50% + var(--x) * 0.8)
+      calc(-50% + var(--y) * 0.8)
+      scale(0.7);
   }
   100% {
     opacity: 0;
     transform: 
-      calc(-50% + cos(var(--angle) * 0.0174533) * var(--distance)) 
-      calc(-50% + sin(var(--angle) * 0.0174533) * var(--distance))
-      scale(0.5);
+      calc(-50% + var(--x))
+      calc(-50% + var(--y))
+      scale(0.3);
   }
 }
 
