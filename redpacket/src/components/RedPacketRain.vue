@@ -68,12 +68,12 @@ let lastTime = 0
 let idCounter = 0
 
 const GAME_DURATION = 30
-const SPAWN_INTERVAL = 300
-const GRAVITY = 0.15
-const MIN_VELOCITY_Y = 1
-const MAX_VELOCITY_Y = 3
-const MIN_SIZE = 40
-const MAX_SIZE = 70
+const SPAWN_INTERVAL = 400
+const GRAVITY = 0.12
+const MIN_VELOCITY_Y = 0.8
+const MAX_VELOCITY_Y = 2.5
+const MIN_SIZE = 50
+const MAX_SIZE = 80
 
 const generateId = () => ++idCounter
 
@@ -89,9 +89,9 @@ const spawnRedPacket = () => {
     y: -size,
     size,
     velocityY: random(MIN_VELOCITY_Y, MAX_VELOCITY_Y),
-    velocityX: random(-0.5, 0.5),
+    velocityX: random(-0.3, 0.3),
     rotation: random(0, 360),
-    rotationSpeed: random(-2, 2)
+    rotationSpeed: random(-0.8, 0.8)
   })
 }
 
@@ -318,7 +318,12 @@ onUnmounted(() => {
 }
 
 .red-packet:active .red-packet-inner {
-  transform: scale(0.95);
+  transform: scale(0.92);
+  box-shadow: 0 2px 8px rgba(255, 71, 87, 0.6);
+}
+
+.red-packet:active .red-packet-inner::after {
+  opacity: 1;
 }
 
 .red-packet-inner {
@@ -335,8 +340,27 @@ onUnmounted(() => {
     inset 0 2px 4px rgba(255, 255, 255, 0.2);
   position: relative;
   overflow: hidden;
-  transition: transform 0.1s ease-out, filter 0.1s ease-out;
+  transition: transform 0.15s ease-out, filter 0.15s ease-out, box-shadow 0.15s ease-out;
   transform-origin: center center;
+}
+
+.red-packet-inner::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: linear-gradient(
+    45deg,
+    transparent 40%,
+    rgba(255, 255, 255, 0.3) 50%,
+    transparent 60%
+  );
+  transform: rotate(45deg);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
 }
 
 .red-packet-inner::before {
