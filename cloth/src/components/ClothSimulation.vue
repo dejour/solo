@@ -32,8 +32,17 @@ let springs = []
 let isDragging = false
 let dragParticle = null
 let dragStartPos = { x: 0, y: 0 }
-let dragForce = 0
+let dragCurrentPos = { x: 0, y: 0 }
+let dragLastPos = { x: 0, y: 0 }
+let dragStartTime = 0
+let dragParticlesInitialPos = new Map()
 let animationId = null
+
+const MAX_SAFE_STRETCH = 2.0
+const TEAR_STRETCH_THRESHOLD = 3.5
+const DRAG_RADIUS = 100
+const TEAR_VELOCITY_THRESHOLD = 500
+const TEAR_STRETCH_ACCUMULATION = 0.1
 
 const vertexShaderSource = `
   attribute vec2 aPosition;
@@ -90,20 +99,58 @@ class Spring {
       Math.pow(p2.x - p1.x, 2) + Math.pow(p2.y - p1.y, 2)
     )
     this.broken = false
+    this.stretchAccumulation = 0
+    this.velocity = 0
+    this.lastDist = this.restLength
   }
 
-  update() {
+  update(isDragging = false) {
     if (this.broken) return
     
     const dx = this.p2.x - this.p1.x
     const dy = this.p2.y - this.p1.y
     const dist = Math.sqrt(dx * dx + dy * dy)
     
-    if (dist > this.restLength * TEAR_FACTOR) {
-      this.broken = true
-      this.p1.torn = true
-      this.p2.torn = true
-      return
+    this.velocity = dist - this.lastDist
+    this.lastDist = dist
+    
+    const stretchRatio = dist / this.restLength
+    
+    if (isDragging) {
+      if (stretchRatio > MAX_SAFE_STRETCH) {
+        this.stretchAccumulation += (stretchRatio - MAX_SAFE_STRETCH) * TEAR_STRETCH_ACCUMULATION
+      }
+      
+      const speed = Math.abs(this.velocity)
+      if (speed > 10 && stretchRatio > MAX_SAFE_STRETCH) {
+        this.stretchAccumulation += speed * 0.001
+      }
+      
+      if (this.stretchAccumulation > 1.0 && stretchRatio > TEAR_STRETCH_THRESHOLD) {
+        this.broken = true
+        this.p1.torn = true
+        this.p2.torn = true
+        return
+      }
+      
+      if (stretchRatio > MAX_SAFE_STRETCH) {
+        const maxDist = this.restLength * MAX_SAFE_STRETCH
+        const ratio = maxDist / dist
+        const midX = (this.p1.x + this.p2.x) / 2
+        const midY = (this.p1.y + this.p2.y) / 2
+        
+        if (!this.p1.pinned) {
+          this.p1.x = midX - (midX - this.p1.x) * ratio
+          this.p1.y = midY - (midY - this.p1.y) * ratio
+        }
+        
+        if (!this.p2.pinned) {
+          this.p2.x = midX + (this.p2.x - midX) * ratio
+          this.p2.y = midY + (this.p2.y - midY) * ratio
+        }
+        
+        return
+      }
     }
     
     const diff = (dist - this.restLength) / dist
@@ -118,6 +165,10 @@ class Spring {
     if (!this.p2.pinned) {
       this.p2.x -= offsetX
       this.p2.y -= offsetY
+    }
+    
+    if (!isDragging && this.stretchAccumulation > 0) {
+      this.stretchAccumulation *= 0.95
     }
   }
 }
@@ -214,7 +265,7 @@ function updatePhysics(dt) {
   
   for (let i = 0; i < 5; i++) {
     for (const spring of springs) {
-      spring.update()
+      spring.update(isDragging)
     }
   }
 }
@@ -325,46 +376,70 @@ function handleMouseDown(e) {
     isDragging = true
     dragParticle = particle
     dragStartPos = { ...pos }
-    dragForce = 0
+    dragCurrentPos = { ...pos }
+    dragLastPos = { ...pos }
+    dragStartTime = Date.now()
+    
+    dragParticlesInitialPos.clear()
+    for (const p of particles) {
+      const dx = p.x - pos.x
+      const dy = p.y - pos.y
+      const dist = Math.sqrt(dx * dx + dy * dy)
+      
+      if (dist < DRAG_RADIUS) {
+        dragParticlesInitialPos.set(p, { x: p.x, y: p.y, oldX: p.oldX, oldY: p.oldY })
+      }
+    }
   }
 }
 
 function handleMouseMove(e) {
-  if (!isDragging || !dragParticle) return
+  if (!isDragging) return
   
   const pos = getMousePos(e)
-  const dx = pos.x - dragStartPos.x
-  const dy = pos.y - dragStartPos.y
-  dragForce = Math.sqrt(dx * dx + dy * dy)
+  dragLastPos = { ...dragCurrentPos }
+  dragCurrentPos = { ...pos }
   
-  const radius = 80
-  const centerX = dragStartPos.x + dx * 0.5
-  const centerY = dragStartPos.y + dy * 0.5
+  const totalDx = pos.x - dragStartPos.x
+  const totalDy = pos.y - dragStartPos.y
+  const totalDist = Math.sqrt(totalDx * totalDx + totalDy * totalDy)
   
-  for (const particle of particles) {
+  const moveDx = pos.x - dragLastPos.x
+  const moveDy = pos.y - dragLastPos.y
+  const moveSpeed = Math.sqrt(moveDx * moveDx + moveDy * moveDy)
+  
+  if (totalDist < 1) return
+  
+  for (const [particle, initialPos] of dragParticlesInitialPos) {
     if (particle.pinned) continue
     
-    const pdx = particle.x - centerX
-    const pdy = particle.y - centerY
-    const dist = Math.sqrt(pdx * pdx + pdy * pdy)
+    const pdx = particle.x - dragStartPos.x
+    const pdy = particle.y - dragStartPos.y
+    const initialDistFromCenter = Math.sqrt(pdx * pdx + pdy * pdy)
     
-    if (dist < radius) {
-      const influence = 1 - (dist / radius)
-      const targetX = pos.x + (particle.x - dragStartPos.x) * influence
-      const targetY = pos.y + (particle.y - dragStartPos.y) * influence
-      
-      particle.oldX = particle.x - (targetX - particle.x) * 0.3
-      particle.oldY = particle.y - (targetY - particle.y) * 0.3
-      particle.x = targetX
-      particle.y = targetY
-    }
+    if (initialDistFromCenter >= DRAG_RADIUS) continue
+    
+    const influence = Math.pow(1 - (initialDistFromCenter / DRAG_RADIUS), 1.5)
+    const springyness = 0.3
+    
+    const targetX = initialPos.x + totalDx * influence * springyness
+    const targetY = initialPos.y + totalDy * influence * springyness
+    
+    const velocityScale = Math.min(moveSpeed / 50, 1.5)
+    const xVel = (targetX - particle.x) * (0.3 + velocityScale * 0.3)
+    const yVel = (targetY - particle.y) * (0.3 + velocityScale * 0.3)
+    
+    particle.oldX = particle.x - xVel * 0.5
+    particle.oldY = particle.y - yVel * 0.5
+    particle.x += xVel
+    particle.y += yVel
   }
 }
 
 function handleMouseUp() {
   isDragging = false
   dragParticle = null
-  dragForce = 0
+  dragParticlesInitialPos.clear()
 }
 
 function handleTouchStart(e) {
