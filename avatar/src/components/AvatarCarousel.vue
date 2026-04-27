@@ -2,15 +2,14 @@
   <div class="avatar-carousel">
     <div class="avatar-track" :style="trackStyle">
       <div
-        v-for="slot in slots"
-        :key="slot.id"
+        v-for="item in displayItems"
+        :key="item.key"
         class="avatar-item"
-        :style="getSlotStyle(slot)"
+        :style="getItemStyle(item)"
       >
         <img
-          v-if="slot.avatar"
-          :src="slot.avatar.src"
-          :alt="slot.avatar.alt || 'Avatar'"
+          :src="item.avatar.src"
+          :alt="item.avatar.alt || 'Avatar'"
           class="avatar-image"
         />
       </div>
@@ -19,7 +18,7 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 
 const props = defineProps({
   avatars: {
@@ -46,7 +45,6 @@ const props = defineProps({
 
 const step = computed(() => props.avatarSize - props.overlap)
 const visibleCount = 4
-const slotCount = 5
 
 const trackStyle = computed(() => ({
   width: `${props.avatarSize + (visibleCount - 1) * step.value}px`,
@@ -55,88 +53,62 @@ const trackStyle = computed(() => ({
 }))
 
 const currentStartIndex = ref(0)
-const isAnimating = ref(false)
+const animationPhase = ref('idle')
 
-const slots = reactive([
-  { id: 'slot-0', avatar: null, x: -1, opacity: 0 },
-  { id: 'slot-1', avatar: null, x: 0, opacity: 1 },
-  { id: 'slot-2', avatar: null, x: 1, opacity: 1 },
-  { id: 'slot-3', avatar: null, x: 2, opacity: 1 },
-  { id: 'slot-4', avatar: null, x: 3, opacity: 1 }
-])
-
-const initSlots = () => {
-  if (props.avatars.length === 0) return
+const displayItems = computed(() => {
+  const result = []
+  const total = props.avatars.length
   
-  slots[0].avatar = null
-  slots[0].x = -1
-  slots[0].opacity = 0
-  
-  for (let i = 1; i < slotCount; i++) {
-    const avatarIndex = (i - 1) % props.avatars.length
-    slots[i].avatar = props.avatars[avatarIndex]
-    slots[i].x = i - 1
-    slots[i].opacity = 1
-  }
-}
-
-const startAnimationCycle = () => {
-  if (isAnimating.value || props.avatars.length === 0) return
-  
-  isAnimating.value = true
-  
-  const exitingAvatar = slots[1].avatar
-  
-  for (let i = 1; i < slotCount - 1; i++) {
-    slots[i].avatar = slots[i + 1].avatar
-  }
-  
-  const nextAvatarIndex = (currentStartIndex.value + visibleCount) % props.avatars.length
-  slots[slotCount - 1].avatar = props.avatars[nextAvatarIndex]
-  
-  slots[0].avatar = exitingAvatar
-  slots[0].x = 0
-  slots[0].opacity = 1
-  
-  for (let i = 1; i < slotCount; i++) {
-    slots[i].x = i
-    slots[i].opacity = i === slotCount - 1 ? 0 : 1
-  }
-  
-  setTimeout(() => {
-    slots[0].x = -1
-    slots[0].opacity = 0
-    
-    for (let i = 1; i < slotCount; i++) {
-      slots[i].x = i - 1
-      slots[i].opacity = 1
+  if (animationPhase.value === 'idle') {
+    for (let i = 0; i < visibleCount; i++) {
+      const avatarIndex = (currentStartIndex.value + i) % total
+      result.push({
+        key: `avatar-${avatarIndex}`,
+        avatar: props.avatars[avatarIndex],
+        x: i * step.value,
+        opacity: 1,
+        zIndex: i
+      })
     }
-    
-    setTimeout(() => {
-      slots[0].avatar = null
-      currentStartIndex.value = (currentStartIndex.value + 1) % props.avatars.length
-      isAnimating.value = false
-    }, props.animationDuration)
-  }, 50)
-}
-
-const getSlotStyle = (slot) => {
-  if (!slot.avatar) {
-    return {
-      display: 'none'
+  } else if (animationPhase.value === 'prepare') {
+    for (let i = 0; i < visibleCount + 1; i++) {
+      const avatarIndex = (currentStartIndex.value + i) % total
+      result.push({
+        key: `avatar-${avatarIndex}`,
+        avatar: props.avatars[avatarIndex],
+        x: i * step.value,
+        opacity: i === visibleCount ? 0 : 1,
+        zIndex: i
+      })
+    }
+  } else if (animationPhase.value === 'animate') {
+    for (let i = 0; i < visibleCount + 1; i++) {
+      const avatarIndex = (currentStartIndex.value + i) % total
+      result.push({
+        key: `avatar-${avatarIndex}`,
+        avatar: props.avatars[avatarIndex],
+        x: (i - 1) * step.value,
+        opacity: i === 0 ? 0 : 1,
+        zIndex: i - 1
+      })
     }
   }
   
+  return result
+})
+
+const getItemStyle = (item) => {
   const animationDur = `${props.animationDuration}ms`
-  const translateX = slot.x * step.value
   
   return {
     width: `${props.avatarSize}px`,
     height: `${props.avatarSize}px`,
-    transform: `translateX(${translateX}px)`,
-    opacity: slot.opacity,
-    zIndex: slot.x >= 0 ? Math.floor(slot.x) : -1,
-    transition: `transform ${animationDur} ease-in-out, opacity ${animationDur} ease-in-out`,
+    transform: `translateX(${item.x}px)`,
+    opacity: item.opacity,
+    zIndex: item.zIndex,
+    transition: animationPhase.value === 'animate' 
+      ? `transform ${animationDur} ease-in-out, opacity ${animationDur} ease-in-out`
+      : 'none',
     position: 'absolute',
     left: '0',
     top: '0'
@@ -144,6 +116,23 @@ const getSlotStyle = (slot) => {
 }
 
 let animationTimer = null
+
+const startAnimationCycle = () => {
+  if (animationPhase.value !== 'idle' || props.avatars.length === 0) return
+  
+  animationPhase.value = 'prepare'
+  
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      animationPhase.value = 'animate'
+      
+      setTimeout(() => {
+        currentStartIndex.value = (currentStartIndex.value + 1) % props.avatars.length
+        animationPhase.value = 'idle'
+      }, props.animationDuration)
+    })
+  })
+}
 
 const startAutoAnimation = () => {
   animationTimer = setInterval(() => {
@@ -153,7 +142,6 @@ const startAutoAnimation = () => {
 
 onMounted(() => {
   if (props.avatars.length > 0) {
-    initSlots()
     startAutoAnimation()
   }
 })
