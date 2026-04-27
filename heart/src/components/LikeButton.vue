@@ -26,8 +26,7 @@
               '--x': particle.x + 'px',
               '--y': particle.y + 'px',
               '--size': particle.size + 'px',
-              '--delay': particle.delay + 'ms',
-              '--opacity-delay': particle.opacityDelay + 'ms'
+              '--delay': particle.delay + 'ms'
             }"
           ></div>
         </div>
@@ -67,18 +66,18 @@ const generateParticles = () => {
   ]
   
   const newParticles = []
-  const particleCount = 20
+  const particleCount = 12
   
   for (let i = 0; i < particleCount; i++) {
-    const angle = (360 / particleCount) * i + (Math.random() * 15 - 7.5)
+    const baseAngle = (360 / particleCount) * i
+    const angle = baseAngle + (Math.random() * 8 - 4)
     const angleRad = (angle * Math.PI) / 180
-    const distance = 35 + Math.random() * 30
+    const distance = 45 + Math.random() * 25
     const x = Math.cos(angleRad) * distance
     const y = Math.sin(angleRad) * distance
-    const size = 5 + Math.random() * 6
+    const size = 2.5 + Math.random() * 2.5
     const color = colors[Math.floor(Math.random() * colors.length)]
-    const delay = Math.random() * 30
-    const opacityDelay = 100 + Math.random() * 100
+    const delay = Math.random() * 20
     
     newParticles.push({
       id: i,
@@ -86,8 +85,7 @@ const generateParticles = () => {
       y,
       size,
       color,
-      delay,
-      opacityDelay
+      delay
     })
   }
   
@@ -120,7 +118,7 @@ const toggleLike = async () => {
     setTimeout(() => {
       showParticles.value = false
       isAnimating.value = false
-    }, 800)
+    }, 700)
   } else {
     isLiked.value = false
     likeCount.value--
@@ -222,9 +220,8 @@ const toggleLike = async () => {
   left: 0;
   transform: translate(-50%, -50%) scale(0);
   opacity: 0;
-  animation: particleBurst 0.7s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+  animation: particleBurst 0.6s ease-out forwards;
   animation-delay: var(--delay);
-  box-shadow: 0 0 6px var(--color), 0 0 10px var(--color);
 }
 
 @keyframes particleBurst {
@@ -232,30 +229,16 @@ const toggleLike = async () => {
     opacity: 0;
     transform: translate(-50%, -50%) scale(0);
   }
-  10% {
+  15% {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1.2);
-  }
-  30% {
-    opacity: 1;
-    transform: 
-      calc(-50% + var(--x) * 0.4)
-      calc(-50% + var(--y) * 0.4)
-      scale(1);
-  }
-  60% {
-    opacity: 0.8;
-    transform: 
-      calc(-50% + var(--x) * 0.8)
-      calc(-50% + var(--y) * 0.8)
-      scale(0.7);
+    transform: translate(-50%, -50%) scale(1);
   }
   100% {
     opacity: 0;
     transform: 
       calc(-50% + var(--x))
       calc(-50% + var(--y))
-      scale(0.3);
+      scale(0.2);
   }
 }
 
