@@ -100,7 +100,7 @@ function getHeartStyle(heart) {
     '--angle': heart.angle + 'deg',
     '--sway-sin': swaySin,
     '--sway-cos': swayCos,
-    animationDuration: heart.duration + 'ms'
+    '--animation-duration': heart.duration + 'ms'
   }
 }
 
