@@ -303,22 +303,21 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   position: relative;
-  touch-action: none;
 }
 
 .red-packet {
   position: absolute;
   cursor: pointer;
-  transition: transform 0.05s ease-out;
   z-index: 10;
-  will-change: transform, top, left;
+  pointer-events: auto;
+  transform-origin: center center;
 }
 
-.red-packet:hover {
+.red-packet:hover .red-packet-inner {
   filter: brightness(1.2);
 }
 
-.red-packet:active {
+.red-packet:active .red-packet-inner {
   transform: scale(0.95);
 }
 
@@ -336,6 +335,8 @@ onUnmounted(() => {
     inset 0 2px 4px rgba(255, 255, 255, 0.2);
   position: relative;
   overflow: hidden;
+  transition: transform 0.1s ease-out, filter 0.1s ease-out;
+  transform-origin: center center;
 }
 
 .red-packet-inner::before {
