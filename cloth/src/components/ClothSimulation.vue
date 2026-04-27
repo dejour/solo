@@ -25,7 +25,7 @@ const SPACING = 15
 const GRAVITY = 0.5
 const DAMPING = 0.98
 const STIFFNESS = 0.9
-const TEAR_THRESHOLD = SPACING * 2.5
+const TEAR_FACTOR = 3.0
 
 let particles = []
 let springs = []
@@ -99,7 +99,7 @@ class Spring {
     const dy = this.p2.y - this.p1.y
     const dist = Math.sqrt(dx * dx + dy * dy)
     
-    if (dist > TEAR_THRESHOLD) {
+    if (dist > this.restLength * TEAR_FACTOR) {
       this.broken = true
       this.p1.torn = true
       this.p2.torn = true
@@ -177,7 +177,7 @@ function initCloth() {
   
   for (let y = 0; y < CLOTH_HEIGHT; y++) {
     for (let x = 0; x < CLOTH_WIDTH; x++) {
-      const pinned = y === 0 && (x % 5 === 0 || x === CLOTH_WIDTH - 1)
+      const pinned = y === 0 && (x % 3 === 0 || x === CLOTH_WIDTH - 1)
       const particle = new Particle(
         startX + x * SPACING,
         startY + y * SPACING,
