@@ -12,19 +12,26 @@ export class ClothSimulation {
     this.colorBuffer = null
     this.indexBuffer = null
     
-    // 布料参数
-    this.clothWidth = 40
-    this.clothHeight = 30
-    this.spacing = 15
-    this.gravity = 0.5
-    this.damping = 0.98
-    this.windStrength = 0.05
-    this.timestep = 0.5
+    // 布料参数 - 更精细的网格
+    this.clothWidth = 60
+    this.clothHeight = 45
+    this.spacing = 10 // 更小的间距，更细腻的网格
+    
+    // 物理参数 - 更柔软的布料
+    this.gravity = 0.35
+    this.damping = 0.995 // 更高的阻尼，摆动衰减更慢
+    this.windStrength = 0.02
+    this.timestep = 0.8
+    
+    // 弹簧刚度 - 更柔软
+    this.structuralStiffness = 0.5
+    this.shearStiffness = 0.3
+    this.bendStiffness = 0.15
     
     // 撕裂参数
-    this.tearThreshold = 30 // 弹簧断裂伸长阈值
-    this.tearSpeed = 20 // 快速划过速度阈值
-    this.tearRadius = 1.5 // 撕裂影响半径
+    this.tearThreshold = 15 // 更低的断裂阈值
+    this.tearSpeed = 15
+    this.tearRadius = 1.2
     
     // 物理数据
     this.particles = []
@@ -36,8 +43,11 @@ export class ClothSimulation {
     // 交互状态
     this.isDragging = false
     this.dragParticle = -1
+    this.dragParticles = [] // 多个拖拽点
     this.mouseX = 0
     this.mouseY = 0
+    this.prevMouseX = 0
+    this.prevMouseY = 0
     
     // 动画时间
     this.time = 0
@@ -57,7 +67,6 @@ export class ClothSimulation {
     }
     this.gl = gl
     
-    // 创建着色器
     const vertexShaderSource = `
       attribute vec3 aPosition;
       attribute vec3 aColor;
@@ -68,7 +77,6 @@ export class ClothSimulation {
       void main() {
         vColor = aColor;
         gl_Position = uProjection * uModelView * vec4(aPosition, 1.0);
-        gl_PointSize = 2.0;
       }
     `
     
@@ -96,7 +104,6 @@ export class ClothSimulation {
     
     gl.useProgram(this.program)
     
-    // 设置视图和投影矩阵
     const projection = this.orthographic(0, this.width, this.height, 0, -1, 1)
     const modelView = this.identity()
     
@@ -106,7 +113,6 @@ export class ClothSimulation {
     gl.uniformMatrix4fv(projLoc, false, projection)
     gl.uniformMatrix4fv(mvLoc, false, modelView)
     
-    // 启用混合
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
   }
@@ -150,7 +156,7 @@ export class ClothSimulation {
   
   createCloth() {
     const startX = (this.width - (this.clothWidth - 1) * this.spacing) / 2
-    const startY = 80
+    const startY = 60
     
     // 创建粒子
     for (let y = 0; y < this.clothHeight; y++) {
@@ -158,20 +164,26 @@ export class ClothSimulation {
         const px = startX + x * this.spacing
         const py = startY + y * this.spacing
         
-        // 轻微的随机偏移，让布料更自然
-        const offsetX = (Math.random() - 0.5) * 2
-        const offsetY = (Math.random() - 0.5) * 2
+        // 更自然的初始偏移 - 模拟布料被轻微扰动
+        const offsetX = (Math.random() - 0.5) * 3
+        const offsetY = (Math.random() - 0.5) * 2 + y * 0.1 // 下方更松散
+        
+        // 初始速度 - 让布料有自然的摆动
+        const velX = (Math.random() - 0.5) * 0.5
+        const velY = Math.random() * 0.3
         
         this.particles.push({
           x: px + offsetX,
           y: py + offsetY,
-          oldX: px + offsetX,
-          oldY: py + offsetY,
+          oldX: px + offsetX - velX,
+          oldY: py + offsetY - velY,
           accX: 0,
           accY: 0,
           mass: 1,
-          pinned: y === 0, // 顶部行固定
-          index: y * this.clothWidth + x
+          pinned: y === 0 && (x % 5 === 0 || x === this.clothWidth - 1), // 间隔固定点，更自然下垂
+          index: y * this.clothWidth + x,
+          originalX: px,
+          originalY: py
         })
       }
     }
@@ -186,7 +198,7 @@ export class ClothSimulation {
   createSprings() {
     this.springs = []
     
-    // 结构弹簧（水平和垂直）
+    // 结构弹簧（水平和垂直）- 更柔软
     for (let y = 0; y < this.clothHeight; y++) {
       for (let x = 0; x < this.clothWidth; x++) {
         const idx = y * this.clothWidth + x
@@ -197,25 +209,28 @@ export class ClothSimulation {
             p1: idx,
             p2: idx + 1,
             restLength: this.spacing,
-            stiffness: 0.8,
-            broken: false
+            stiffness: this.structuralStiffness,
+            broken: false,
+            type: 'structural'
           })
         }
         
         // 垂直弹簧
         if (y < this.clothHeight - 1) {
+          // 垂直方向稍微硬一点，支撑布料
           this.springs.push({
             p1: idx,
             p2: idx + this.clothWidth,
             restLength: this.spacing,
-            stiffness: 0.8,
-            broken: false
+            stiffness: this.structuralStiffness * 1.2,
+            broken: false,
+            type: 'structural'
           })
         }
       }
     }
     
-    // 剪切弹簧（对角线）
+    // 剪切弹簧（对角线）- 更柔软，更容易产生褶皱
     for (let y = 0; y < this.clothHeight - 1; y++) {
       for (let x = 0; x < this.clothWidth - 1; x++) {
         const idx = y * this.clothWidth + x
@@ -225,21 +240,23 @@ export class ClothSimulation {
           p1: idx,
           p2: idx + this.clothWidth + 1,
           restLength: diagonalLength,
-          stiffness: 0.6,
-          broken: false
+          stiffness: this.shearStiffness,
+          broken: false,
+          type: 'shear'
         })
         
         this.springs.push({
           p1: idx + 1,
           p2: idx + this.clothWidth,
           restLength: diagonalLength,
-          stiffness: 0.6,
-          broken: false
+          stiffness: this.shearStiffness,
+          broken: false,
+          type: 'shear'
         })
       }
     }
     
-    // 弯曲弹簧（间隔一个粒子）
+    // 弯曲弹簧 - 非常柔软，允许自然褶皱
     for (let y = 0; y < this.clothHeight; y++) {
       for (let x = 0; x < this.clothWidth - 2; x++) {
         const idx = y * this.clothWidth + x
@@ -247,8 +264,9 @@ export class ClothSimulation {
           p1: idx,
           p2: idx + 2,
           restLength: this.spacing * 2,
-          stiffness: 0.3,
-          broken: false
+          stiffness: this.bendStiffness,
+          broken: false,
+          type: 'bend'
         })
       }
     }
@@ -260,8 +278,9 @@ export class ClothSimulation {
           p1: idx,
           p2: idx + this.clothWidth * 2,
           restLength: this.spacing * 2,
-          stiffness: 0.3,
-          broken: false
+          stiffness: this.bendStiffness,
+          broken: false,
+          type: 'bend'
         })
       }
     }
@@ -270,9 +289,9 @@ export class ClothSimulation {
   update() {
     this.time += 0.016
     
-    // 应用风力
-    const windX = Math.sin(this.time * 2) * this.windStrength
-    const windY = Math.cos(this.time * 1.5) * this.windStrength * 0.5
+    // 风力 - 更柔和的变化
+    const windX = Math.sin(this.time * 1.5) * this.windStrength
+    const windY = Math.cos(this.time * 1.2) * this.windStrength * 0.3
     
     // 更新粒子位置（Verlet积分）
     for (const particle of this.particles) {
@@ -297,44 +316,33 @@ export class ClothSimulation {
       particle.accX = 0
       particle.accY = 0
       
-      // 边界约束
-      if (particle.x < 0) particle.x = 0
-      if (particle.x > this.width) particle.x = this.width
-      if (particle.y < 0) particle.y = 0
-      if (particle.y > this.height) particle.y = this.height
+      // 边界约束 - 更柔和
+      if (particle.x < 5) {
+        particle.x = 5
+        particle.oldX = particle.x + vx * 0.5
+      }
+      if (particle.x > this.width - 5) {
+        particle.x = this.width - 5
+        particle.oldX = particle.x + vx * 0.5
+      }
+      if (particle.y < 5) {
+        particle.y = 5
+        particle.oldY = particle.y + vy * 0.5
+      }
+      if (particle.y > this.height - 5) {
+        particle.y = this.height - 5
+        particle.oldY = particle.y + vy * 0.5
+      }
     }
     
-    // 求解约束
-    for (let i = 0; i < 5; i++) {
+    // 求解约束 - 更少的迭代次数，更自然
+    for (let i = 0; i < 3; i++) {
       this.solveConstraints()
     }
     
     // 处理拖拽
-    if (this.isDragging && this.dragParticle >= 0) {
-      const particle = this.particles[this.dragParticle]
-      if (!particle.pinned) {
-        // 柔和的拖拽效果
-        const dx = this.mouseX - particle.x
-        const dy = this.mouseY - particle.y
-        const stiffness = 0.3
-        
-        // 影响周围的粒子
-        const radius = 3
-        for (let y = -radius; y <= radius; y++) {
-          for (let x = -radius; x <= radius; x++) {
-            const idx = this.dragParticle + y * this.clothWidth + x
-            if (idx >= 0 && idx < this.particles.length) {
-              const p = this.particles[idx]
-              if (!p.pinned) {
-                const dist = Math.sqrt(x * x + y * y)
-                const influence = 1 - dist / (radius + 1)
-                p.x += dx * stiffness * influence
-                p.y += dy * stiffness * influence
-              }
-            }
-          }
-        }
-      }
+    if (this.isDragging && this.dragParticles.length > 0) {
+      this.applyDragForce()
     }
     
     // 检测过度拉伸并撕裂
@@ -342,33 +350,105 @@ export class ClothSimulation {
     
     // 更新渲染数据
     this.updateRenderData()
+    
+    // 保存鼠标位置
+    this.prevMouseX = this.mouseX
+    this.prevMouseY = this.mouseY
   }
   
   solveConstraints() {
+    // 按类型分组处理，结构弹簧先处理
+    const structuralSprings = []
+    const shearSprings = []
+    const bendSprings = []
+    
     for (const spring of this.springs) {
       if (spring.broken) continue
       
-      const p1 = this.particles[spring.p1]
-      const p2 = this.particles[spring.p2]
-      
-      const dx = p2.x - p1.x
-      const dy = p2.y - p1.y
-      const distance = Math.sqrt(dx * dx + dy * dy)
-      
-      if (distance === 0) continue
-      
-      const diff = (distance - spring.restLength) / distance
-      
-      // 应用修正
-      if (!p1.pinned) {
-        p1.x += dx * diff * 0.5 * spring.stiffness
-        p1.y += dy * diff * 0.5 * spring.stiffness
+      if (spring.type === 'structural') {
+        structuralSprings.push(spring)
+      } else if (spring.type === 'shear') {
+        shearSprings.push(spring)
+      } else {
+        bendSprings.push(spring)
       }
+    }
+    
+    // 先处理结构弹簧（支撑结构）
+    for (const spring of structuralSprings) {
+      this.applySpringConstraint(spring)
+    }
+    
+    // 然后处理剪切弹簧
+    for (const spring of shearSprings) {
+      this.applySpringConstraint(spring)
+    }
+    
+    // 最后处理弯曲弹簧（最柔软）
+    for (const spring of bendSprings) {
+      this.applySpringConstraint(spring)
+    }
+  }
+  
+  applySpringConstraint(spring) {
+    const p1 = this.particles[spring.p1]
+    const p2 = this.particles[spring.p2]
+    
+    const dx = p2.x - p1.x
+    const dy = p2.y - p1.y
+    const distance = Math.sqrt(dx * dx + dy * dy)
+    
+    if (distance === 0) return
+    
+    const diff = (distance - spring.restLength) / distance
+    
+    // 更柔和的约束应用
+    const correctionFactor = 0.5 * spring.stiffness
+    
+    if (!p1.pinned) {
+      p1.x += dx * diff * correctionFactor
+      p1.y += dy * diff * correctionFactor
+    }
+    
+    if (!p2.pinned) {
+      p2.x -= dx * diff * correctionFactor
+      p2.y -= dy * diff * correctionFactor
+    }
+  }
+  
+  applyDragForce() {
+    const mouseDX = this.mouseX - this.prevMouseX
+    const mouseDY = this.mouseY - this.prevMouseY
+    const mouseSpeed = Math.sqrt(mouseDX * mouseDX + mouseDY * mouseDY)
+    
+    // 基于速度的拖拽力
+    const dragStrength = Math.min(mouseSpeed * 0.05, 2)
+    
+    for (const info of this.dragParticles) {
+      const particle = this.particles[info.index]
+      if (particle.pinned) continue
       
-      if (!p2.pinned) {
-        p2.x -= dx * diff * 0.5 * spring.stiffness
-        p2.y -= dy * diff * 0.5 * spring.stiffness
-      }
+      const dx = this.mouseX - particle.x
+      const dy = this.mouseY - particle.y
+      const dist = Math.sqrt(dx * dx + dy * dy)
+      
+      // 距离衰减 - 只影响附近区域
+      const maxInfluenceDist = this.spacing * 4 // 更小的影响半径
+      if (dist > maxInfluenceDist) continue
+      
+      const influence = 1 - dist / maxInfluenceDist
+      const springForce = 0.3 // 更柔和的拖拽
+      
+      // 应用弹性拖拽力
+      const forceX = dx * springForce * influence * dragStrength
+      const forceY = dy * springForce * influence * dragStrength
+      
+      particle.x += forceX
+      particle.y += forceY
+      
+      // 同时影响速度（Verlet积分）
+      particle.oldX += forceX * 0.5
+      particle.oldY += forceY * 0.5
     }
   }
   
@@ -388,10 +468,10 @@ export class ClothSimulation {
         spring.broken = true
         
         // 不规则撕裂：额外断裂一些相邻弹簧
-        if (Math.random() > 0.3) {
+        if (Math.random() > 0.4) {
           this.breakAdjacentSprings(spring.p1)
         }
-        if (Math.random() > 0.3) {
+        if (Math.random() > 0.4) {
           this.breakAdjacentSprings(spring.p2)
         }
       }
@@ -410,8 +490,8 @@ export class ClothSimulation {
       { dx: 0, dy: -1 }
     ]
     
-    // 随机选择1-2个方向
-    const numToBreak = Math.floor(Math.random() * 2) + 1
+    // 随机选择1-3个方向，更不规则
+    const numToBreak = Math.floor(Math.random() * 3) + 1
     for (let i = 0; i < numToBreak; i++) {
       const dir = directions[Math.floor(Math.random() * directions.length)]
       const nx = x + dir.dx
@@ -433,7 +513,7 @@ export class ClothSimulation {
   
   tearAlongLine(x1, y1, x2, y2, speed) {
     // 计算线段上的点
-    const steps = Math.floor(Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2) / 10)
+    const steps = Math.floor(Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2) / 8)
     
     for (let i = 0; i <= steps; i++) {
       const t = i / steps
@@ -456,7 +536,7 @@ export class ClothSimulation {
   
   tearAtPoint(particleIndex, speed) {
     // 基于速度决定撕裂强度
-    const tearIntensity = Math.min(speed / this.tearSpeed, 2)
+    const tearIntensity = Math.min(speed / this.tearSpeed, 2.5)
     
     // 找到并断裂该粒子附近的弹簧
     for (const spring of this.springs) {
@@ -464,11 +544,11 @@ export class ClothSimulation {
       
       const isAdjacent = spring.p1 === particleIndex || spring.p2 === particleIndex
       
-      if (isAdjacent && Math.random() < tearIntensity * 0.8) {
+      if (isAdjacent && Math.random() < tearIntensity * 0.7) {
         spring.broken = true
         
         // 额外断裂一些相邻弹簧形成不规则边缘
-        if (Math.random() > 0.5) {
+        if (Math.random() > 0.4) {
           const otherIdx = spring.p1 === particleIndex ? spring.p2 : spring.p1
           this.breakAdjacentSprings(otherIdx)
         }
@@ -482,19 +562,27 @@ export class ClothSimulation {
     this.triangleIndices = []
     
     // 计算每个粒子的颜色（基于拉伸和位置）
-    const maxTension = this.tearThreshold * this.spacing
-    
-    for (const particle of this.particles) {
-      // 基础颜色：淡蓝色
-      let r = 0.3 + Math.random() * 0.1
-      let g = 0.6 + Math.random() * 0.2
-      let b = 0.9 + Math.random() * 0.1
+    for (let i = 0; i < this.particles.length; i++) {
+      const particle = this.particles[i]
       
-      // 基于位置的渐变
-      const yRatio = particle.index / this.particles.length
-      r *= 0.8 + yRatio * 0.4
-      g *= 0.8 + yRatio * 0.4
-      b *= 0.9 + yRatio * 0.2
+      // 基础颜色：淡蓝色，有细微变化
+      let r = 0.35 + Math.sin(i * 0.1) * 0.05
+      let g = 0.65 + Math.cos(i * 0.07) * 0.08
+      let b = 0.95 + Math.sin(i * 0.05) * 0.05
+      
+      // 基于垂直位置的渐变 - 下方更深
+      const y = Math.floor(i / this.clothWidth)
+      const yRatio = y / this.clothHeight
+      r *= 0.85 + yRatio * 0.3
+      g *= 0.85 + yRatio * 0.25
+      b *= 0.9 + yRatio * 0.15
+      
+      // 固定点稍微亮一点
+      if (particle.pinned) {
+        r *= 1.2
+        g *= 1.2
+        b *= 1.1
+      }
       
       this.particleColors.push(r, g, b)
     }
@@ -503,23 +591,24 @@ export class ClothSimulation {
     for (let y = 0; y < this.clothHeight - 1; y++) {
       for (let x = 0; x < this.clothWidth - 1; x++) {
         const idx = y * this.clothWidth + x
-        
-        // 检查这个四边形是否应该被渲染
-        const hasRightSpring = this.hasActiveSpring(idx, idx + 1)
-        const hasBottomSpring = this.hasActiveSpring(idx, idx + this.clothWidth)
-        const hasDiagonalSpring = this.hasActiveSpring(idx, idx + this.clothWidth + 1)
+        const idxRight = idx + 1
+        const idxBottom = idx + this.clothWidth
+        const idxBottomRight = idxBottom + 1
         
         // 左上三角形
-        if (hasRightSpring && hasBottomSpring) {
-          this.triangleIndices.push(idx, idx + 1, idx + this.clothWidth)
+        const hasRight = this.hasActiveSpring(idx, idxRight)
+        const hasBottom = this.hasActiveSpring(idx, idxBottom)
+        
+        if (hasRight && hasBottom) {
+          this.triangleIndices.push(idx, idxRight, idxBottom)
         }
         
         // 右下三角形
-        const hasRightBottomSpring = this.hasActiveSpring(idx + 1, idx + this.clothWidth + 1)
-        const hasBottomRightSpring = this.hasActiveSpring(idx + this.clothWidth, idx + this.clothWidth + 1)
+        const hasRightBottom = this.hasActiveSpring(idxRight, idxBottomRight)
+        const hasBottomRight = this.hasActiveSpring(idxBottom, idxBottomRight)
         
-        if (hasRightBottomSpring && hasBottomRightSpring) {
-          this.triangleIndices.push(idx + 1, idx + this.clothWidth + 1, idx + this.clothWidth)
+        if (hasRightBottom && hasBottomRight) {
+          this.triangleIndices.push(idxRight, idxBottomRight, idxBottom)
         }
       }
     }
@@ -554,8 +643,8 @@ export class ClothSimulation {
     
     const gl = this.gl
     
-    // 清除画布
-    gl.clearColor(0.09, 0.13, 0.24, 1.0)
+    // 清除画布 - 深色背景
+    gl.clearColor(0.08, 0.1, 0.18, 1.0)
     gl.clear(gl.COLOR_BUFFER_BIT)
     
     // 更新缓冲区
@@ -584,10 +673,13 @@ export class ClothSimulation {
     this.isDragging = true
     this.mouseX = x
     this.mouseY = y
+    this.prevMouseX = x
+    this.prevMouseY = y
     
-    // 找到最近的粒子
-    let minDist = Infinity
-    let closestIdx = -1
+    // 找到所有附近的粒子，而不仅仅是最近的
+    this.dragParticles = []
+    
+    const maxDist = this.spacing * 3 // 更小的拖拽起始区域
     
     for (let i = 0; i < this.particles.length; i++) {
       const particle = this.particles[i]
@@ -595,13 +687,16 @@ export class ClothSimulation {
       const dy = particle.y - y
       const dist = Math.sqrt(dx * dx + dy * dy)
       
-      if (dist < minDist && dist < this.spacing * 2) {
-        minDist = dist
-        closestIdx = i
+      if (dist < maxDist) {
+        this.dragParticles.push({
+          index: i,
+          originalDist: dist
+        })
       }
     }
     
-    this.dragParticle = closestIdx
+    // 按距离排序，最近的优先
+    this.dragParticles.sort((a, b) => a.originalDist - b.originalDist)
   }
   
   drag(x, y) {
@@ -611,7 +706,7 @@ export class ClothSimulation {
   
   stopDragging() {
     this.isDragging = false
-    this.dragParticle = -1
+    this.dragParticles = []
   }
   
   dispose() {
