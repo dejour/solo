@@ -8,7 +8,7 @@
       :style="getHeartStyle(heart)"
     >
       <svg viewBox="0 0 24 24" fill="currentColor">
-        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"></path>
       </svg>
     </div>
   </div>
@@ -35,19 +35,19 @@ function generateHeart(x, y) {
   const duration = Math.random() * 800 + 1800
   const swayAmplitude = Math.random() * 60 + 20
   const floatDistance = Math.random() * 200 + 400
-  const swayDirection = Math.random() > 0.5 ? 1 : -1
+  const swayPhase = Math.random() * Math.PI * 2
   
   return {
     id,
-    x: x - size / 2,
-    y: y - size / 2,
+    startX: x - size / 2,
+    startY: y - size / 2,
     size,
     color,
     angle,
     duration,
     swayAmplitude,
     floatDistance,
-    swayDirection
+    swayPhase
   }
 }
 
@@ -86,17 +86,21 @@ function spawnHearts(x, y) {
 }
 
 function getHeartStyle(heart) {
+  const swaySin = Math.sin(heart.swayPhase)
+  const swayCos = Math.cos(heart.swayPhase)
+  
   return {
-    left: `${heart.x}px`,
-    top: `${heart.y}px`,
-    width: `${heart.size}px`,
-    height: `${heart.size}px`,
+    left: heart.startX + 'px',
+    top: heart.startY + 'px',
+    width: heart.size + 'px',
+    height: heart.size + 'px',
     color: heart.color,
-    '--sway': `${heart.swayAmplitude}px`,
-    '--float': `${heart.floatDistance}px`,
-    '--dir': heart.swayDirection,
-    '--angle': `${heart.angle}deg`,
-    animationDuration: `${heart.duration}ms`
+    '--sway': heart.swayAmplitude + 'px',
+    '--float': heart.floatDistance + 'px',
+    '--angle': heart.angle + 'deg',
+    '--sway-sin': swaySin,
+    '--sway-cos': swayCos,
+    animationDuration: heart.duration + 'ms'
   }
 }
 
@@ -121,12 +125,7 @@ onUnmounted(() => {
   pointer-events: none;
   will-change: transform, opacity;
   z-index: 9999;
-  animation-name: heart-float;
-  animation-timing-function: cubic-bezier(0.1, 0.8, 0.2, 1);
-  animation-iteration-count: 1;
-  animation-fill-mode: forwards;
-  transform: translate(0, 0) scale(1) rotate(var(--angle));
-  opacity: 1;
+  animation: heart-float var(--animation-duration) cubic-bezier(0.25, 0.5, 0.5, 1) forwards;
 }
 
 .heart svg {
@@ -140,53 +139,63 @@ onUnmounted(() => {
     transform: translate(0, 0) scale(1) rotate(var(--angle));
     opacity: 1;
   }
-  5% {
+  10% {
     transform: 
       translate(
-        calc(var(--sway) * var(--dir) * -0.1), 
-        calc(-20px)
+        calc(var(--sway) * var(--sway-sin) * 0.3), 
+        -40px
       ) 
-      scale(1.15) 
-      rotate(calc(var(--angle) * 0.5));
+      scale(1.08) 
+      rotate(calc(var(--angle) * 0.85));
     opacity: 1;
   }
   25% {
     transform: 
       translate(
-        calc(var(--sway) * var(--dir) * 0.8), 
-        calc(-1 * var(--float) * 0.25)
+        calc(var(--sway) * var(--sway-sin) * 0.7 + var(--sway) * var(--sway-cos) * 0.3), 
+        calc(-1 * var(--float) * 0.28)
       ) 
-      scale(1.05) 
-      rotate(calc(var(--angle) * 0.3));
+      scale(1.03) 
+      rotate(calc(var(--angle) * 0.6));
     opacity: 1;
   }
-  50% {
+  45% {
     transform: 
       translate(
-        calc(var(--sway) * var(--dir) * -0.6), 
-        calc(-1 * var(--float) * 0.5)
+        calc(var(--sway) * var(--sway-sin) * 0.4 + var(--sway) * var(--sway-cos) * -0.5), 
+        calc(-1 * var(--float) * 0.52)
       ) 
-      scale(0.9) 
-      rotate(calc(var(--angle) * 0.15));
-    opacity: 0.95;
+      scale(0.92) 
+      rotate(calc(var(--angle) * 0.35));
+    opacity: 1;
   }
-  75% {
+  65% {
     transform: 
       translate(
-        calc(var(--sway) * var(--dir) * 0.4), 
-        calc(-1 * var(--float) * 0.75)
+        calc(var(--sway) * var(--sway-sin) * 0.2 + var(--sway) * var(--sway-cos) * 0.4), 
+        calc(-1 * var(--float) * 0.72)
       ) 
-      scale(0.6) 
-      rotate(0deg);
-    opacity: 0.7;
+      scale(0.72) 
+      rotate(calc(var(--angle) * 0.15));
+    opacity: 0.9;
+  }
+  85% {
+    transform: 
+      translate(
+        calc(var(--sway) * var(--sway-sin) * 0.1 + var(--sway) * var(--sway-cos) * -0.2), 
+        calc(-1 * var(--float) * 0.9)
+      ) 
+      scale(0.45) 
+      rotate(calc(var(--angle) * 0.05));
+    opacity: 0.5;
   }
   100% {
     transform: 
       translate(
-        calc(var(--sway) * var(--dir) * -0.2), 
+        calc(var(--sway) * var(--sway-sin) * 0.05), 
         calc(-1 * var(--float))
       ) 
-      scale(0.15) 
+      scale(0.2) 
       rotate(0deg);
     opacity: 0;
   }
