@@ -1,6 +1,6 @@
 <template>
   <div class="chat-container">
-    <div class="messages-container" ref="messagesContainer">
+    <div class="messages-container" ref="messagesContainer" @scroll="handleScroll">
       <div 
         v-for="(message, index) in messages" 
         :key="message.id"
@@ -55,12 +55,23 @@ const userInput = ref('')
 const isLoading = ref(false)
 const messagesContainer = ref(null)
 let messageIdCounter = 1
+let isAutoScrollEnabled = true
+
+const isAtBottom = () => {
+  if (!messagesContainer.value) return true
+  const container = messagesContainer.value
+  return container.scrollHeight - container.scrollTop - container.clientHeight < 100
+}
 
 const scrollToBottom = async () => {
   await nextTick()
-  if (messagesContainer.value) {
+  if (messagesContainer.value && isAutoScrollEnabled) {
     messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
   }
+}
+
+const handleScroll = () => {
+  isAutoScrollEnabled = isAtBottom()
 }
 
 const sendMessage = async () => {
@@ -68,6 +79,8 @@ const sendMessage = async () => {
   
   const userContent = userInput.value.trim()
   userInput.value = ''
+  
+  isAutoScrollEnabled = true
   
   messages.value.push({
     id: messageIdCounter++,
@@ -106,15 +119,12 @@ const sendMessage = async () => {
     await scrollToBottom()
   }
 }
-
-watch(messages, () => {
-  scrollToBottom()
-}, { deep: true })
 </script>
 
 <style scoped>
 .chat-container {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   background-color: white;
@@ -125,11 +135,32 @@ watch(messages, () => {
 
 .messages-container {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 20px;
   display: flex;
   flex-direction: column;
   gap: 20px;
+  scrollbar-width: thin;
+  scrollbar-color: #667eea #f3f4f6;
+}
+
+.messages-container::-webkit-scrollbar {
+  width: 6px;
+}
+
+.messages-container::-webkit-scrollbar-track {
+  background: #f3f4f6;
+  border-radius: 3px;
+}
+
+.messages-container::-webkit-scrollbar-thumb {
+  background-color: #667eea;
+  border-radius: 3px;
+}
+
+.messages-container::-webkit-scrollbar-thumb:hover {
+  background-color: #764ba2;
 }
 
 .message-item {
@@ -190,6 +221,7 @@ watch(messages, () => {
 }
 
 .input-container {
+  flex-shrink: 0;
   display: flex;
   padding: 16px 20px;
   border-top: 1px solid #e5e7eb;
