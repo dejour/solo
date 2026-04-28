@@ -46,7 +46,7 @@
           <div v-if="formData.reimbursementType === 'travel'" key="travel">
             <el-row :gutter="20">
               <el-col :span="8">
-                <el-form-item label="出发地" prop="departure">
+                <el-form-item label="出发地" prop="travelInfo.departure">
                   <el-input
                     v-model="formData.travelInfo.departure"
                     placeholder="请输入出发地"
@@ -54,7 +54,7 @@
                 </el-form-item>
               </el-col>
               <el-col :span="8">
-                <el-form-item label="目的地" prop="destination">
+                <el-form-item label="目的地" prop="travelInfo.destination">
                   <el-input
                     v-model="formData.travelInfo.destination"
                     placeholder="请输入目的地"
@@ -62,7 +62,7 @@
                 </el-form-item>
               </el-col>
               <el-col :span="8">
-                <el-form-item label="出行日期" prop="travelDate">
+                <el-form-item label="出行日期" prop="travelInfo.travelDate">
                   <el-date-picker
                     v-model="formData.travelInfo.travelDate"
                     type="date"
@@ -76,7 +76,7 @@
           </div>
 
           <div v-else-if="formData.reimbursementType === 'purchase'" key="purchase">
-            <el-form-item label="供应商" prop="supplier">
+            <el-form-item label="供应商" prop="purchaseInfo.supplier">
               <el-input
                 v-model="formData.purchaseInfo.supplier"
                 placeholder="请输入供应商名称"
@@ -502,62 +502,58 @@ const formRules = reactive({
     { required: true, message: '请输入申请金额', trigger: 'blur' },
     { type: 'number', min: 0.01, message: '金额必须大于0', trigger: 'blur' }
   ],
-  departure: [
-    {
-      required: true,
-      message: '请输入出发地',
-      trigger: 'blur',
-      validator: (rule, value, callback) => {
-        if (formData.reimbursementType === 'travel' && !value) {
-          callback(new Error('请输入出发地'))
-        } else {
-          callback()
-        }
+  travelInfo: {
+    departure: [
+      {
+        validator: (rule, value, callback) => {
+          if (formData.reimbursementType === 'travel' && !value) {
+            callback(new Error('请输入出发地'))
+          } else {
+            callback()
+          }
+        },
+        trigger: 'blur'
       }
-    }
-  ],
-  destination: [
-    {
-      required: true,
-      message: '请输入目的地',
-      trigger: 'blur',
-      validator: (rule, value, callback) => {
-        if (formData.reimbursementType === 'travel' && !value) {
-          callback(new Error('请输入目的地'))
-        } else {
-          callback()
-        }
+    ],
+    destination: [
+      {
+        validator: (rule, value, callback) => {
+          if (formData.reimbursementType === 'travel' && !value) {
+            callback(new Error('请输入目的地'))
+          } else {
+            callback()
+          }
+        },
+        trigger: 'blur'
       }
-    }
-  ],
-  travelDate: [
-    {
-      required: true,
-      message: '请选择出行日期',
-      trigger: 'change',
-      validator: (rule, value, callback) => {
-        if (formData.reimbursementType === 'travel' && !value) {
-          callback(new Error('请选择出行日期'))
-        } else {
-          callback()
-        }
+    ],
+    travelDate: [
+      {
+        validator: (rule, value, callback) => {
+          if (formData.reimbursementType === 'travel' && !value) {
+            callback(new Error('请选择出行日期'))
+          } else {
+            callback()
+          }
+        },
+        trigger: 'change'
       }
-    }
-  ],
-  supplier: [
-    {
-      required: true,
-      message: '请输入供应商',
-      trigger: 'blur',
-      validator: (rule, value, callback) => {
-        if (formData.reimbursementType === 'purchase' && !value) {
-          callback(new Error('请输入供应商'))
-        } else {
-          callback()
-        }
+    ]
+  },
+  purchaseInfo: {
+    supplier: [
+      {
+        validator: (rule, value, callback) => {
+          if (formData.reimbursementType === 'purchase' && !value) {
+            callback(new Error('请输入供应商'))
+          } else {
+            callback()
+          }
+        },
+        trigger: 'blur'
       }
-    }
-  ],
+    ]
+  },
   firstApprover: [
     { required: true, message: '请选择一级审批人', trigger: 'change' }
   ],

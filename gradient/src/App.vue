@@ -27,4 +27,20 @@ body {
   justify-content: center;
   align-items: flex-start;
 }
+
+.el-image-viewer {
+  z-index: 9999 !important;
+}
+
+.el-image-viewer__wrapper {
+  z-index: 9999 !important;
+}
+
+.el-image-viewer__mask {
+  z-index: 9998 !important;
+}
+
+.el-image-viewer__canvas {
+  z-index: 9999 !important;
+}
 </style>
