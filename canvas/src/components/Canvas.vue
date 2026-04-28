@@ -20,8 +20,10 @@
       :key="element.id"
       :element="element"
       :is-selected="element.isSelected"
+      :selected-elements="selectedElements"
       @select="onElementSelect"
       @update="onElementUpdate"
+      @update-multiple="onUpdateMultipleElements"
       @update-text="onUpdateText"
       @delete="onDeleteElement"
     />
@@ -178,12 +180,23 @@ const onCanvasMouseUp = () => {
   }
 }
 
-const onElementSelect = (elementId) => {
-  emit('select-element', elementId)
+const onElementSelect = ({ elementId, addToSelection }) => {
+  emit('select-element', elementId, addToSelection)
 }
 
 const onElementUpdate = ({ id, x, y, width, height, rotation }) => {
   emit('update-element', { id, x, y, width, height, rotation })
+}
+
+const onUpdateMultipleElements = ({ deltaX, deltaY }) => {
+  // 遍历所有选中的元素，更新它们的位置
+  props.selectedElements.forEach(element => {
+    emit('update-element', {
+      id: element.id,
+      x: element.x + deltaX,
+      y: element.y + deltaY
+    })
+  })
 }
 
 const onUpdateText = ({ id, content }) => {

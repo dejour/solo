@@ -65,12 +65,16 @@ const getDefaultSize = (type) => {
   }
 }
 
-const selectElement = (elementId) => {
+const selectElement = (elementId, addToSelection = false) => {
   const element = elements.value.find(el => el.id === elementId)
   if (element) {
-    clearSelection()
-    element.isSelected = true
-    selectedElements.value = [element]
+    if (!addToSelection) {
+      clearSelection()
+    }
+    if (!element.isSelected) {
+      element.isSelected = true
+      selectedElements.value.push(element)
+    }
   }
 }
 

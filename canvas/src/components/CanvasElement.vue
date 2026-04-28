@@ -77,10 +77,14 @@ const props = defineProps({
   isSelected: {
     type: Boolean,
     default: false
+  },
+  selectedElements: {
+    type: Array,
+    default: () => []
   }
 })
 
-const emit = defineEmits(['select', 'update', 'update-text', 'delete'])
+const emit = defineEmits(['select', 'update', 'update-multiple', 'update-text', 'delete'])
 
 const elementRef = ref(null)
 const textInputRef = ref(null)
@@ -162,7 +166,13 @@ const onElementMouseDown = (e) => {
   }
   
   // 发出选择事件
-  emit('select', props.element.id)
+  // 如果按住Shift键，添加到选中列表；否则替换选中列表
+  // 但如果当前元素已经被选中，且有多个选中元素，不清除选择
+  const addToSelection = e.shiftKey || (props.isSelected && props.selectedElements.length > 1)
+  emit('select', { 
+    elementId: props.element.id, 
+    addToSelection 
+  })
   
   // 开始拖动
   isDragging.value = true
@@ -214,11 +224,20 @@ const onMouseMove = (e) => {
     const deltaX = e.clientX - dragStart.x
     const deltaY = e.clientY - dragStart.y
     
-    emit('update', {
-      id: props.element.id,
-      x: elementStart.x + deltaX,
-      y: elementStart.y + deltaY
-    })
+    // 如果有多个选中元素，使用update-multiple事件一起移动
+    if (props.selectedElements.length > 1) {
+      emit('update-multiple', {
+        deltaX,
+        deltaY
+      })
+    } else {
+      // 只有一个选中元素，单独移动
+      emit('update', {
+        id: props.element.id,
+        x: elementStart.x + deltaX,
+        y: elementStart.y + deltaY
+      })
+    }
   }
   else if (isResizing.value && currentResizeHandle.value) {
     handleResize(e)
