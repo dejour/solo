@@ -239,6 +239,7 @@
                   v-if="isImageFile(file.name)"
                   :src="file.url"
                   :preview-src-list="getImagePreviewList(file)"
+                  :preview-teleported="true"
                   fit="cover"
                   class="file-thumbnail"
                 />
@@ -402,6 +403,7 @@
                   v-if="isImageFile(invoice.name)"
                   :src="invoice.url"
                   :preview-src-list="getImagePreviewList(invoice)"
+                  :preview-teleported="true"
                   fit="cover"
                   class="invoice-preview"
                 />
