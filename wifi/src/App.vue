@@ -4,8 +4,8 @@
     
     <div class="gauge-wrapper">
       <div class="gauge-container">
-        <svg :viewBox="`0 0 ${viewBoxWidth} ${viewBoxHeight}`" class="gauge-svg">
-          <g :transform="`translate(${centerX}, ${centerY})`">
+        <svg viewBox="0 0 500 280" class="gauge-svg">
+          <g transform="translate(250, 260)">
             <path
               v-for="(arc, index) in scaleArcs"
               :key="index"
@@ -14,7 +14,7 @@
               class="scale-arc"
             />
             
-            <g v-for="(tick, index) in scaleTicks" :key="`tick-${index}`">
+            <g v-for="(tick, index) in scaleTicks" :key="'tick-' + index">
               <line
                 :x1="tick.innerX"
                 :y1="tick.innerY"
@@ -31,26 +31,24 @@
                 :font-size="tick.value > 0 ? 14 : 12"
                 text-anchor="middle"
                 dominant-baseline="middle"
-              >
-                {{ tick.value }}
-              </text>
+              >{{ tick.value }}</text>
             </g>
             
-            <g class="needle-group" :transform="`rotate(${needleAngle})`">
-              <circle cx="0" cy="0" :r="12" fill="#1e3a5f" stroke="#00d4ff" stroke-width="2" />
+            <g class="needle-group" :style="needleStyle">
+              <circle cx="0" cy="0" r="12" fill="#1e3a5f" stroke="#00d4ff" stroke-width="2" />
               <path
-                :d="`M 0,${-needleCenterRadius} L -3,${-outerRadius + 30} L 0,${-outerRadius + 20} L 3,${-outerRadius + 30} Z`"
+                d="M 0,-8 L -3,170 L 0,180 L 3,170 Z"
                 fill="#00d4ff"
                 class="needle"
               />
-              <circle cx="0" cy="0" :r="6" fill="#00d4ff" />
+              <circle cx="0" cy="0" r="6" fill="#00d4ff" />
             </g>
           </g>
         </svg>
         
         <div class="speed-display">
           <div class="current-speed">
-            <span class="speed-value">{{ displaySpeed.toFixed(2) }}</span>
+            <span class="speed-value">{{ displaySpeedValue }}</span>
             <span class="speed-unit">Mbps</span>
           </div>
           <div class="status-text">{{ statusText }}</div>
@@ -60,19 +58,19 @@
       <div class="results-container" v-if="testComplete">
         <div class="result-item">
           <div class="result-label">下载速度</div>
-          <div class="result-value">{{ results.download.toFixed(2) }}</div>
+          <div class="result-value">{{ downloadResult }}</div>
           <div class="result-unit">Mbps</div>
         </div>
         <div class="result-divider"></div>
         <div class="result-item">
           <div class="result-label">上传速度</div>
-          <div class="result-value">{{ results.upload.toFixed(2) }}</div>
+          <div class="result-value">{{ uploadResult }}</div>
           <div class="result-unit">Mbps</div>
         </div>
         <div class="result-divider"></div>
         <div class="result-item">
           <div class="result-label">延迟</div>
-          <div class="result-value">{{ results.ping.toFixed(0) }}</div>
+          <div class="result-value">{{ pingResult }}</div>
           <div class="result-unit">ms</div>
         </div>
       </div>
@@ -82,264 +80,352 @@
         :class="{ disabled: isTesting }"
         :disabled="isTesting"
         @click="startSpeedTest"
-      >
-        {{ isTesting ? '测速中...' : '开始测速' }}
-      </button>
+      >{{ buttonText }}</button>
     </div>
   </div>
 </template>
 
-<script setup>
-import { ref, computed, onUnmounted } from 'vue'
+<script>
+import { ref, computed, onUnmounted, defineComponent } from 'vue'
 
 const maxSpeed = 1000
-const viewBoxWidth = 500
-const viewBoxHeight = 280
-const centerX = viewBoxWidth / 2
-const centerY = viewBoxHeight - 20
 const outerRadius = 200
 const innerRadius = 160
-const needleCenterRadius = 8
 
-const isTesting = ref(false)
-const testComplete = ref(false)
-const currentSpeed = ref(0)
-const displaySpeed = ref(0)
-const needleAngle = ref(-90)
-const statusText = ref('准备就绪')
+export default defineComponent({
+  name: 'SpeedTestApp',
+  setup() {
+    const isTesting = ref(false)
+    const testComplete = ref(false)
+    const displaySpeed = ref(0)
+    const needleAngle = ref(-90)
+    const statusText = ref('准备就绪')
 
-const results = ref({
-  download: 0,
-  upload: 0,
-  ping: 0
-})
-
-let animationFrame = null
-let jitterInterval = null
-let needleTarget = 0
-let needleCurrent = -90
-
-const scaleArcs = computed(() => {
-  const arcs = []
-  const totalAngle = 180
-  const segments = 10
-  const anglePerSegment = totalAngle / segments
-  
-  for (let i = 0; i < segments; i++) {
-    const startAngle = -90 + i * anglePerSegment
-    const endAngle = -90 + (i + 1) * anglePerSegment
-    
-    const startRad = (startAngle * Math.PI) / 180
-    const endRad = (endAngle * Math.PI) / 180
-    
-    const x1 = Math.cos(startRad) * outerRadius
-    const y1 = Math.sin(startRad) * outerRadius
-    const x2 = Math.cos(endRad) * outerRadius
-    const y2 = Math.sin(endRad) * outerRadius
-    
-    const x3 = Math.cos(endRad) * innerRadius
-    const y3 = Math.sin(endRad) * innerRadius
-    const x4 = Math.cos(startRad) * innerRadius
-    const y4 = Math.sin(startRad) * innerRadius
-    
-    const largeArc = anglePerSegment > 180 ? 1 : 0
-    
-    const path = `M ${x1} ${y1} A ${outerRadius} ${outerRadius} 0 ${largeArc} 1 ${x2} ${y2} L ${x3} ${y3} A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${x4} ${y4} Z`
-    
-    const progress = i / segments
-    const color = progress < 0.5 
-      ? `hsl(${120 - progress * 120}, 70%, 45%)`
-      : `hsl(${60 - (progress - 0.5) * 120}, 70%, 45%)`
-    
-    arcs.push({ path, color })
-  }
-  
-  return arcs
-})
-
-const scaleTicks = computed(() => {
-  const ticks = []
-  const totalTicks = 100
-  const majorTickInterval = 10
-  
-  for (let i = 0; i <= totalTicks; i++) {
-    const progress = i / totalTicks
-    const angle = -90 + progress * 180
-    const rad = (angle * Math.PI) / 180
-    
-    const isMajor = i % majorTickInterval === 0
-    const tickLength = isMajor ? 15 : 8
-    const labelOffset = isMajor ? 25 : 0
-    
-    const innerX = Math.cos(rad) * (outerRadius - tickLength)
-    const innerY = Math.sin(rad) * (outerRadius - tickLength)
-    const outerX = Math.cos(rad) * outerRadius
-    const outerY = Math.sin(rad) * outerRadius
-    
-    const labelX = Math.cos(rad) * (outerRadius + labelOffset)
-    const labelY = Math.sin(rad) * (outerRadius + labelOffset)
-    
-    const color = isMajor ? '#8892a6' : '#4a5568'
-    const value = isMajor ? Math.round(progress * maxSpeed) : null
-    
-    ticks.push({
-      innerX, innerY, outerX, outerY,
-      labelX, labelY,
-      color, isMajor, value
+    const results = ref({
+      download: 0,
+      upload: 0,
+      ping: 0
     })
-  }
-  
-  return ticks
-})
 
-const speedToAngle = (speed) => {
-  const normalized = Math.min(Math.max(speed / maxSpeed, 0), 1)
-  return -90 + normalized * 180
-}
+    let animationFrame = null
+    let jitterInterval = null
+    let currentBaseSpeed = 0
+    let jitterIntensity = 0
+    let isJitterActive = false
 
-const animateValue = (from, to, duration, onUpdate, onComplete) => {
-  const startTime = performance.now()
-  
-  const animate = (currentTime) => {
-    const elapsed = currentTime - startTime
-    const progress = Math.min(elapsed / duration, 1)
-    
-    const easeOutCubic = 1 - Math.pow(1 - progress, 3)
-    const value = from + (to - from) * easeOutCubic
-    
-    onUpdate(value)
-    
-    if (progress < 1) {
-      animationFrame = requestAnimationFrame(animate)
-    } else if (onComplete) {
-      onComplete()
+    const needleStyle = computed(() => {
+      return { transform: 'rotate(' + needleAngle.value + 'deg)' }
+    })
+
+    const displaySpeedValue = computed(() => {
+      return displaySpeed.value.toFixed(2)
+    })
+
+    const buttonText = computed(() => {
+      return isTesting.value ? '测速中...' : '开始测速'
+    })
+
+    const downloadResult = computed(() => {
+      return results.value.download.toFixed(2)
+    })
+
+    const uploadResult = computed(() => {
+      return results.value.upload.toFixed(2)
+    })
+
+    const pingResult = computed(() => {
+      return results.value.ping.toFixed(0)
+    })
+
+    const scaleArcs = computed(() => {
+      const arcs = []
+      const totalAngle = 180
+      const segments = 10
+      const anglePerSegment = totalAngle / segments
+
+      for (let i = 0; i < segments; i++) {
+        const startAngle = -90 + i * anglePerSegment
+        const endAngle = -90 + (i + 1) * anglePerSegment
+
+        const startRad = (startAngle * Math.PI) / 180
+        const endRad = (endAngle * Math.PI) / 180
+
+        const x1 = Math.cos(startRad) * outerRadius
+        const y1 = Math.sin(startRad) * outerRadius
+        const x2 = Math.cos(endRad) * outerRadius
+        const y2 = Math.sin(endRad) * outerRadius
+
+        const x3 = Math.cos(endRad) * innerRadius
+        const y3 = Math.sin(endRad) * innerRadius
+        const x4 = Math.cos(startRad) * innerRadius
+        const y4 = Math.sin(startRad) * innerRadius
+
+        const largeArc = anglePerSegment > 180 ? 1 : 0
+
+        const path = 'M ' + x1 + ' ' + y1 + ' A ' + outerRadius + ' ' + outerRadius + ' 0 ' + largeArc + ' 1 ' + x2 + ' ' + y2 + ' L ' + x3 + ' ' + y3 + ' A ' + innerRadius + ' ' + innerRadius + ' 0 ' + largeArc + ' 0 ' + x4 + ' ' + y4 + ' Z'
+
+        const progress = i / segments
+        let color
+        if (progress < 0.5) {
+          color = 'hsl(' + (120 - progress * 120) + ', 70%, 45%)'
+        } else {
+          color = 'hsl(' + (60 - (progress - 0.5) * 120) + ', 70%, 45%)'
+        }
+
+        arcs.push({ path, color })
+      }
+
+      return arcs
+    })
+
+    const scaleTicks = computed(() => {
+      const ticks = []
+      const totalTicks = 100
+      const majorTickInterval = 10
+
+      for (let i = 0; i <= totalTicks; i++) {
+        const progress = i / totalTicks
+        const angle = -90 + progress * 180
+        const rad = (angle * Math.PI) / 180
+
+        const isMajor = i % majorTickInterval === 0
+        const tickLength = isMajor ? 15 : 8
+        const labelOffset = isMajor ? 25 : 0
+
+        const innerX = Math.cos(rad) * (outerRadius - tickLength)
+        const innerY = Math.sin(rad) * (outerRadius - tickLength)
+        const outerX = Math.cos(rad) * outerRadius
+        const outerY = Math.sin(rad) * outerRadius
+
+        const labelX = Math.cos(rad) * (outerRadius + labelOffset)
+        const labelY = Math.sin(rad) * (outerRadius + labelOffset)
+
+        const color = isMajor ? '#8892a6' : '#4a5568'
+        const value = isMajor ? Math.round(progress * maxSpeed) : null
+
+        ticks.push({
+          innerX, innerY, outerX, outerY,
+          labelX, labelY,
+          color, isMajor, value
+        })
+      }
+
+      return ticks
+    })
+
+    const speedToAngle = (speed) => {
+      const normalized = Math.min(Math.max(speed / maxSpeed, 0), 1)
+      return -90 + normalized * 180
+    }
+
+    const updateDisplay = (speed) => {
+      displaySpeed.value = speed
+      needleAngle.value = speedToAngle(speed)
+    }
+
+    const startJitter = (intensity) => {
+      stopJitter()
+      jitterIntensity = intensity
+      isJitterActive = true
+
+      jitterInterval = setInterval(() => {
+        if (!isJitterActive) return
+        const jitterAmount = (Math.random() - 0.5) * jitterIntensity
+        const jitteredSpeed = currentBaseSpeed + jitterAmount
+        updateDisplay(Math.max(0, Math.min(maxSpeed, jitteredSpeed)))
+      }, 50)
+    }
+
+    const stopJitter = () => {
+      isJitterActive = false
+      if (jitterInterval) {
+        clearInterval(jitterInterval)
+        jitterInterval = null
+      }
+    }
+
+    const animateSpeed = (from, to, duration, jitterDuring) => {
+      return new Promise((resolve) => {
+        const startTime = performance.now()
+        currentBaseSpeed = from
+        updateDisplay(from)
+
+        if (jitterDuring) {
+          startJitter(Math.min(30, Math.abs(to - from) * 0.05))
+        }
+
+        const animate = (currentTime) => {
+          const elapsed = currentTime - startTime
+          const progress = Math.min(elapsed / duration, 1)
+
+          const easeOutCubic = 1 - Math.pow(1 - progress, 3)
+          currentBaseSpeed = from + (to - from) * easeOutCubic
+
+          if (!isJitterActive || !jitterDuring) {
+            updateDisplay(currentBaseSpeed)
+          }
+
+          if (jitterDuring && progress > 0.3 && jitterIntensity > 5) {
+            jitterIntensity = Math.max(5, jitterIntensity * 0.99)
+          }
+
+          if (progress < 1) {
+            animationFrame = requestAnimationFrame(animate)
+          } else {
+            currentBaseSpeed = to
+            if (jitterDuring) {
+              startJitter(8)
+            } else {
+              updateDisplay(to)
+            }
+            resolve()
+          }
+        }
+
+        animationFrame = requestAnimationFrame(animate)
+      })
+    }
+
+    const animateSpeedWithShake = (from, to, duration) => {
+      return new Promise((resolve) => {
+        const startTime = performance.now()
+        const shakeDuration = duration * 0.3
+        const mainDuration = duration - shakeDuration
+
+        currentBaseSpeed = from
+        updateDisplay(from)
+        startJitter(25)
+
+        const animate = (currentTime) => {
+          const elapsed = currentTime - startTime
+
+          if (elapsed < shakeDuration) {
+            const progress = elapsed / shakeDuration
+            const currentFromShake = from + (to - from) * progress * 0.3
+            currentBaseSpeed = currentFromShake
+
+            if (!isJitterActive) {
+              updateDisplay(currentFromShake)
+            }
+
+            animationFrame = requestAnimationFrame(animate)
+          } else {
+            const mainElapsed = elapsed - shakeDuration
+            const mainProgress = Math.min(mainElapsed / mainDuration, 1)
+
+            const easeOutCubic = 1 - Math.pow(1 - mainProgress, 3)
+            const startFrom = from + (to - from) * 0.3
+            currentBaseSpeed = startFrom + (to - startFrom) * easeOutCubic
+
+            if (mainProgress > 0.5) {
+              jitterIntensity = Math.max(5, jitterIntensity * 0.98)
+            }
+
+            if (!isJitterActive) {
+              updateDisplay(currentBaseSpeed)
+            }
+
+            if (mainProgress < 1) {
+              animationFrame = requestAnimationFrame(animate)
+            } else {
+              currentBaseSpeed = to
+              startJitter(5)
+              updateDisplay(to)
+              resolve()
+            }
+          }
+        }
+
+        animationFrame = requestAnimationFrame(animate)
+      })
+    }
+
+    const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms))
+
+    const generateRandomSpeed = (min, max) => {
+      return min + Math.random() * (max - min)
+    }
+
+    const resetToZero = async () => {
+      stopJitter()
+      await animateSpeed(currentBaseSpeed, 0, 800, false)
+      await delay(200)
+    }
+
+    const startSpeedTest = async () => {
+      if (isTesting.value) return
+
+      isTesting.value = true
+      testComplete.value = false
+      stopJitter()
+
+      currentBaseSpeed = 0
+      updateDisplay(0)
+
+      statusText.value = '测试延迟...'
+      await delay(500)
+
+      const pingValue = generateRandomSpeed(10, 50)
+      results.value.ping = pingValue
+
+      await delay(300)
+
+      statusText.value = '测试下载速度...'
+      await delay(300)
+
+      const downloadTarget = generateRandomSpeed(200, 800)
+
+      await animateSpeedWithShake(0, downloadTarget, 2500)
+
+      await delay(1500)
+
+      results.value.download = downloadTarget
+
+      await resetToZero()
+
+      statusText.value = '测试上传速度...'
+      await delay(300)
+
+      const uploadTarget = generateRandomSpeed(100, 500)
+
+      await animateSpeedWithShake(0, uploadTarget, 2500)
+
+      await delay(1500)
+
+      results.value.upload = uploadTarget
+
+      stopJitter()
+      updateDisplay(uploadTarget)
+
+      await delay(300)
+      statusText.value = '测试完成'
+      testComplete.value = true
+      isTesting.value = false
+    }
+
+    onUnmounted(() => {
+      if (animationFrame) {
+        cancelAnimationFrame(animationFrame)
+      }
+      stopJitter()
+    })
+
+    return {
+      isTesting,
+      testComplete,
+      statusText,
+      results,
+      scaleArcs,
+      scaleTicks,
+      needleStyle,
+      displaySpeedValue,
+      buttonText,
+      downloadResult,
+      uploadResult,
+      pingResult,
+      startSpeedTest
     }
   }
-  
-  animationFrame = requestAnimationFrame(animate)
-}
-
-const startJitter = (baseValue, intensity = 15) => {
-  stopJitter()
-  jitterInterval = setInterval(() => {
-    const jitterAmount = (Math.random() - 0.5) * intensity
-    const jitteredValue = baseValue + jitterAmount
-    displaySpeed.value = Math.max(0, Math.min(maxSpeed, jitteredValue))
-    needleAngle.value = speedToAngle(displaySpeed.value)
-  }, 50)
-}
-
-const stopJitter = () => {
-  if (jitterInterval) {
-    clearInterval(jitterInterval)
-    jitterInterval = null
-  }
-}
-
-const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms))
-
-const generateRandomSpeed = (min, max) => {
-  return min + Math.random() * (max - min)
-}
-
-const startSpeedTest = async () => {
-  if (isTesting.value) return
-  
-  isTesting.value = true
-  testComplete.value = false
-  currentSpeed.value = 0
-  displaySpeed.value = 0
-  needleAngle.value = -90
-  needleCurrent = -90
-  
-  statusText.value = '测试延迟...'
-  await delay(500)
-  
-  const pingValue = generateRandomSpeed(10, 50)
-  results.value.ping = pingValue
-  
-  statusText.value = '测试下载速度...'
-  await delay(300)
-  
-  const downloadTarget = generateRandomSpeed(200, 800)
-  needleTarget = speedToAngle(downloadTarget)
-  
-  startJitter(0, 30)
-  await delay(200)
-  
-  const downloadPhase1 = downloadTarget * 0.7
-  animateValue(0, downloadPhase1, 1500, (val) => {
-    currentSpeed.value = val
-    stopJitter()
-    startJitter(val, 20)
-  })
-  
-  await delay(1500)
-  
-  stopJitter()
-  startJitter(downloadPhase1, 10)
-  animateValue(downloadPhase1, downloadTarget, 2000, (val) => {
-    currentSpeed.value = val
-    stopJitter()
-    startJitter(val, 8)
-  })
-  
-  await delay(2000)
-  
-  stopJitter()
-  displaySpeed.value = downloadTarget
-  currentSpeed.value = downloadTarget
-  needleAngle.value = speedToAngle(downloadTarget)
-  results.value.download = downloadTarget
-  
-  await delay(1000)
-  
-  statusText.value = '测试上传速度...'
-  await delay(300)
-  
-  const uploadTarget = generateRandomSpeed(100, 500)
-  needleTarget = speedToAngle(uploadTarget)
-  
-  const currentVal = downloadTarget
-  startJitter(currentVal, 15)
-  await delay(200)
-  
-  const uploadPhase1 = uploadTarget + (currentVal - uploadTarget) * 0.7
-  animateValue(currentVal, uploadPhase1, 1500, (val) => {
-    currentSpeed.value = val
-    stopJitter()
-    startJitter(val, 15)
-  })
-  
-  await delay(1500)
-  
-  stopJitter()
-  startJitter(uploadPhase1, 8)
-  animateValue(uploadPhase1, uploadTarget, 2000, (val) => {
-    currentSpeed.value = val
-    stopJitter()
-    startJitter(val, 5)
-  })
-  
-  await delay(2000)
-  
-  stopJitter()
-  displaySpeed.value = uploadTarget
-  currentSpeed.value = uploadTarget
-  needleAngle.value = speedToAngle(uploadTarget)
-  results.value.upload = uploadTarget
-  
-  await delay(500)
-  statusText.value = '测试完成'
-  testComplete.value = true
-  isTesting.value = false
-}
-
-onUnmounted(() => {
-  if (animationFrame) {
-    cancelAnimationFrame(animationFrame)
-  }
-  stopJitter()
 })
 </script>
 
@@ -394,7 +480,7 @@ onUnmounted(() => {
 
 .needle-group {
   transform-origin: center;
-  transition: transform 0.05s linear;
+  transition: none;
 }
 
 .needle {
