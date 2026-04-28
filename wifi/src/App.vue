@@ -4,15 +4,15 @@
     
     <div class="gauge-wrapper">
       <div class="gauge-container">
-        <svg viewBox="0 0 500 280" class="gauge-svg">
-          <g transform="translate(250, 260)">
+        <svg viewBox="0 0 600 350" class="gauge-svg">
+          <g transform="translate(300, 320)">
             <path
               v-for="(arc, index) in scaleArcs"
               :key="index"
               :d="arc.path"
               :fill="arc.color"
               class="scale-arc"
-            />
+            ></path>
             
             <g v-for="(tick, index) in scaleTicks" :key="'tick-' + index">
               <line
@@ -22,26 +22,26 @@
                 :y2="tick.outerY"
                 :stroke="tick.color"
                 :stroke-width="tick.isMajor ? 3 : 1.5"
-              />
+              ></line>
               <text
                 v-if="tick.isMajor"
                 :x="tick.labelX"
                 :y="tick.labelY"
                 fill="#8892a6"
-                :font-size="tick.value > 0 ? 14 : 12"
+                :font-size="tick.fontSize"
                 text-anchor="middle"
                 dominant-baseline="middle"
-              >{{ tick.value }}</text>
+              >{{ tick.label }}</text>
             </g>
             
             <g class="needle-group" :style="needleStyle">
-              <circle cx="0" cy="0" r="12" fill="#1e3a5f" stroke="#00d4ff" stroke-width="2" />
+              <circle cx="0" cy="0" r="15" fill="#1a1a3e" stroke="#00ffff" stroke-width="3"></circle>
               <path
-                d="M 0,-8 L -3,170 L 0,180 L 3,170 Z"
-                fill="#00d4ff"
+                d="M 0,-10 L -4,260 L 0,275 L 4,260 Z"
+                fill="#00ffff"
                 class="needle"
-              />
-              <circle cx="0" cy="0" r="6" fill="#00d4ff" />
+              ></path>
+              <circle cx="0" cy="0" r="8" fill="#00ffff"></circle>
             </g>
           </g>
         </svg>
@@ -89,8 +89,8 @@
 import { ref, computed, onUnmounted, defineComponent } from 'vue'
 
 const maxSpeed = 1000
-const outerRadius = 200
-const innerRadius = 160
+const outerRadius = 280
+const innerRadius = 240
 
 export default defineComponent({
   name: 'SpeedTestApp',
@@ -140,7 +140,7 @@ export default defineComponent({
     const scaleArcs = computed(() => {
       const arcs = []
       const totalAngle = 180
-      const segments = 10
+      const segments = 20
       const anglePerSegment = totalAngle / segments
 
       for (let i = 0; i < segments; i++) {
@@ -166,10 +166,12 @@ export default defineComponent({
 
         const progress = i / segments
         let color
-        if (progress < 0.5) {
-          color = 'hsl(' + (120 - progress * 120) + ', 70%, 45%)'
+        if (progress < 0.4) {
+          color = 'hsl(140, 70%, 45%)'
+        } else if (progress < 0.7) {
+          color = 'hsl(60, 70%, 45%)'
         } else {
-          color = 'hsl(' + (60 - (progress - 0.5) * 120) + ', 70%, 45%)'
+          color = 'hsl(10, 70%, 45%)'
         }
 
         arcs.push({ path, color })
@@ -189,8 +191,8 @@ export default defineComponent({
         const rad = (angle * Math.PI) / 180
 
         const isMajor = i % majorTickInterval === 0
-        const tickLength = isMajor ? 15 : 8
-        const labelOffset = isMajor ? 25 : 0
+        const tickLength = isMajor ? 20 : 10
+        const labelOffset = isMajor ? 35 : 0
 
         const innerX = Math.cos(rad) * (outerRadius - tickLength)
         const innerY = Math.sin(rad) * (outerRadius - tickLength)
@@ -202,11 +204,13 @@ export default defineComponent({
 
         const color = isMajor ? '#8892a6' : '#4a5568'
         const value = isMajor ? Math.round(progress * maxSpeed) : null
+        const label = value !== null ? value.toString() : ''
+        const fontSize = isMajor ? 14 : 10
 
         ticks.push({
           innerX, innerY, outerX, outerY,
           labelX, labelY,
-          color, isMajor, value
+          color, isMajor, value, label, fontSize
         })
       }
 
@@ -233,7 +237,7 @@ export default defineComponent({
         const jitterAmount = (Math.random() - 0.5) * jitterIntensity
         const jitteredSpeed = currentBaseSpeed + jitterAmount
         updateDisplay(Math.max(0, Math.min(maxSpeed, jitteredSpeed)))
-      }, 50)
+      }, 40)
     }
 
     const stopJitter = () => {
@@ -251,7 +255,7 @@ export default defineComponent({
         updateDisplay(from)
 
         if (jitterDuring) {
-          startJitter(Math.min(30, Math.abs(to - from) * 0.05))
+          startJitter(Math.min(40, Math.abs(to - from) * 0.08))
         }
 
         const animate = (currentTime) => {
@@ -265,8 +269,8 @@ export default defineComponent({
             updateDisplay(currentBaseSpeed)
           }
 
-          if (jitterDuring && progress > 0.3 && jitterIntensity > 5) {
-            jitterIntensity = Math.max(5, jitterIntensity * 0.99)
+          if (jitterDuring && progress > 0.5 && jitterIntensity > 5) {
+            jitterIntensity = Math.max(5, jitterIntensity * 0.98)
           }
 
           if (progress < 1) {
@@ -274,7 +278,7 @@ export default defineComponent({
           } else {
             currentBaseSpeed = to
             if (jitterDuring) {
-              startJitter(8)
+              startJitter(10)
             } else {
               updateDisplay(to)
             }
@@ -289,19 +293,19 @@ export default defineComponent({
     const animateSpeedWithShake = (from, to, duration) => {
       return new Promise((resolve) => {
         const startTime = performance.now()
-        const shakeDuration = duration * 0.3
+        const shakeDuration = duration * 0.25
         const mainDuration = duration - shakeDuration
 
         currentBaseSpeed = from
         updateDisplay(from)
-        startJitter(25)
+        startJitter(35)
 
         const animate = (currentTime) => {
           const elapsed = currentTime - startTime
 
           if (elapsed < shakeDuration) {
             const progress = elapsed / shakeDuration
-            const currentFromShake = from + (to - from) * progress * 0.3
+            const currentFromShake = from + (to - from) * progress * 0.4
             currentBaseSpeed = currentFromShake
 
             if (!isJitterActive) {
@@ -314,11 +318,11 @@ export default defineComponent({
             const mainProgress = Math.min(mainElapsed / mainDuration, 1)
 
             const easeOutCubic = 1 - Math.pow(1 - mainProgress, 3)
-            const startFrom = from + (to - from) * 0.3
+            const startFrom = from + (to - from) * 0.4
             currentBaseSpeed = startFrom + (to - startFrom) * easeOutCubic
 
-            if (mainProgress > 0.5) {
-              jitterIntensity = Math.max(5, jitterIntensity * 0.98)
+            if (mainProgress > 0.3) {
+              jitterIntensity = Math.max(5, jitterIntensity * 0.97)
             }
 
             if (!isJitterActive) {
@@ -329,7 +333,7 @@ export default defineComponent({
               animationFrame = requestAnimationFrame(animate)
             } else {
               currentBaseSpeed = to
-              startJitter(5)
+              startJitter(8)
               updateDisplay(to)
               resolve()
             }
@@ -348,8 +352,8 @@ export default defineComponent({
 
     const resetToZero = async () => {
       stopJitter()
-      await animateSpeed(currentBaseSpeed, 0, 800, false)
-      await delay(200)
+      await animateSpeed(currentBaseSpeed, 0, 1000, false)
+      await delay(300)
     }
 
     const startSpeedTest = async () => {
@@ -363,7 +367,7 @@ export default defineComponent({
       updateDisplay(0)
 
       statusText.value = '测试延迟...'
-      await delay(500)
+      await delay(600)
 
       const pingValue = generateRandomSpeed(10, 50)
       results.value.ping = pingValue
@@ -373,11 +377,11 @@ export default defineComponent({
       statusText.value = '测试下载速度...'
       await delay(300)
 
-      const downloadTarget = generateRandomSpeed(200, 800)
+      const downloadTarget = generateRandomSpeed(200, 850)
 
-      await animateSpeedWithShake(0, downloadTarget, 2500)
+      await animateSpeedWithShake(0, downloadTarget, 3000)
 
-      await delay(1500)
+      await delay(2000)
 
       results.value.download = downloadTarget
 
@@ -386,11 +390,11 @@ export default defineComponent({
       statusText.value = '测试上传速度...'
       await delay(300)
 
-      const uploadTarget = generateRandomSpeed(100, 500)
+      const uploadTarget = generateRandomSpeed(100, 600)
 
-      await animateSpeedWithShake(0, uploadTarget, 2500)
+      await animateSpeedWithShake(0, uploadTarget, 3000)
 
-      await delay(1500)
+      await delay(2000)
 
       results.value.upload = uploadTarget
 
@@ -413,16 +417,18 @@ export default defineComponent({
     return {
       isTesting,
       testComplete,
+      displaySpeed,
+      needleAngle,
       statusText,
       results,
-      scaleArcs,
-      scaleTicks,
       needleStyle,
       displaySpeedValue,
       buttonText,
       downloadResult,
       uploadResult,
       pingResult,
+      scaleArcs,
+      scaleTicks,
       startSpeedTest
     }
   }
@@ -432,7 +438,7 @@ export default defineComponent({
 <style scoped>
 .speed-test-container {
   width: 100%;
-  max-width: 600px;
+  max-width: 700px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -440,10 +446,10 @@ export default defineComponent({
 }
 
 .title {
-  font-size: 2rem;
+  font-size: 2.2rem;
   font-weight: 700;
-  margin-bottom: 30px;
-  background: linear-gradient(90deg, #00d4ff, #7c3aed);
+  margin-bottom: 40px;
+  background: linear-gradient(90deg, #00ffff, #7c3aed);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -460,8 +466,8 @@ export default defineComponent({
 .gauge-container {
   position: relative;
   width: 100%;
-  max-width: 500px;
-  margin-bottom: 20px;
+  max-width: 600px;
+  margin-bottom: 30px;
 }
 
 .gauge-svg {
@@ -472,10 +478,11 @@ export default defineComponent({
 
 .scale-arc {
   transition: opacity 0.3s ease;
+  opacity: 0.85;
 }
 
 .scale-arc:hover {
-  opacity: 0.8;
+  opacity: 1;
 }
 
 .needle-group {
@@ -484,12 +491,12 @@ export default defineComponent({
 }
 
 .needle {
-  filter: drop-shadow(0 0 8px rgba(0, 212, 255, 0.6));
+  filter: drop-shadow(0 0 12px rgba(0, 255, 255, 0.8));
 }
 
 .speed-display {
   position: absolute;
-  bottom: 40px;
+  bottom: 60px;
   left: 50%;
   transform: translateX(-50%);
   text-align: center;
@@ -499,27 +506,27 @@ export default defineComponent({
   display: flex;
   align-items: baseline;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .speed-value {
-  font-size: 3.5rem;
+  font-size: 4.5rem;
   font-weight: 700;
-  color: #00d4ff;
+  color: #00ffff;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 0 20px rgba(0, 212, 255, 0.5);
+  text-shadow: 0 0 30px rgba(0, 255, 255, 0.6);
 }
 
 .speed-unit {
-  font-size: 1.2rem;
+  font-size: 1.4rem;
   color: #8892a6;
   font-weight: 500;
 }
 
 .status-text {
-  font-size: 1rem;
+  font-size: 1.1rem;
   color: #a0aec0;
-  margin-top: 8px;
+  margin-top: 10px;
   font-weight: 400;
 }
 
@@ -529,63 +536,63 @@ export default defineComponent({
   align-items: center;
   gap: 0;
   margin: 20px 0;
-  padding: 20px;
-  background: rgba(30, 58, 95, 0.3);
-  border-radius: 16px;
-  border: 1px solid rgba(0, 212, 255, 0.2);
+  padding: 25px 20px;
+  background: rgba(26, 26, 62, 0.5);
+  border-radius: 20px;
+  border: 1px solid rgba(0, 255, 255, 0.2);
 }
 
 .result-item {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 0 30px;
+  padding: 0 35px;
 }
 
 .result-label {
   font-size: 0.85rem;
   color: #8892a6;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 
 .result-value {
-  font-size: 1.8rem;
+  font-size: 2rem;
   font-weight: 700;
-  color: #00d4ff;
+  color: #00ffff;
   font-variant-numeric: tabular-nums;
 }
 
 .result-unit {
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   color: #8892a6;
-  margin-top: 4px;
+  margin-top: 5px;
 }
 
 .result-divider {
   width: 1px;
-  height: 60px;
-  background: linear-gradient(180deg, transparent, rgba(0, 212, 255, 0.3), transparent);
+  height: 70px;
+  background: linear-gradient(180deg, transparent, rgba(0, 255, 255, 0.3), transparent);
 }
 
 .start-btn {
-  padding: 14px 48px;
-  font-size: 1.1rem;
+  padding: 16px 55px;
+  font-size: 1.2rem;
   font-weight: 600;
   color: #fff;
-  background: linear-gradient(135deg, #00d4ff, #7c3aed);
+  background: linear-gradient(135deg, #00ffff, #7c3aed);
   border: none;
-  border-radius: 30px;
+  border-radius: 35px;
   cursor: pointer;
   transition: all 0.3s ease;
-  box-shadow: 0 4px 15px rgba(0, 212, 255, 0.4);
-  margin-top: 20px;
+  box-shadow: 0 5px 20px rgba(0, 255, 255, 0.4);
+  margin-top: 25px;
 }
 
 .start-btn:hover:not(.disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 25px rgba(0, 212, 255, 0.5);
+  transform: translateY(-3px);
+  box-shadow: 0 8px 30px rgba(0, 255, 255, 0.5);
 }
 
 .start-btn:active:not(.disabled) {
@@ -593,7 +600,7 @@ export default defineComponent({
 }
 
 .start-btn.disabled {
-  background: linear-gradient(135deg, #4a5568, #2d3748);
+  background: linear-gradient(135deg, #3a4a5a, #2d3748);
   cursor: not-allowed;
   box-shadow: none;
   opacity: 0.7;
@@ -604,7 +611,7 @@ export default defineComponent({
     opacity: 1;
   }
   50% {
-    opacity: 0.6;
+    opacity: 0.5;
   }
 }
 
