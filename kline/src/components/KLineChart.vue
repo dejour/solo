@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 
 const chartRef = ref(null)
@@ -56,7 +56,16 @@ const calculateMA = (data, dayCount) => {
 }
 
 const initChart = () => {
-  if (!chartRef.value) return
+  if (!chartRef.value) {
+    console.error('chartRef is null')
+    return
+  }
+  
+  console.log('Initializing chart...')
+  
+  if (chartInstance) {
+    chartInstance.dispose()
+  }
   
   chartInstance = echarts.init(chartRef.value)
   
@@ -65,10 +74,17 @@ const initChart = () => {
   const klineData = rawData.map(item => [item.open, item.close, item.low, item.high])
   const volumeData = rawData.map((item, index) => {
     const direction = item.open <= item.close ? 1 : -1
-    return [dates[index], item.volume, direction]
+    return {
+      value: item.volume,
+      itemStyle: {
+        color: direction >= 0 ? 'rgba(0, 218, 60, 0.8)' : 'rgba(236, 0, 0, 0.8)'
+      }
+    }
   })
   const ma5Data = calculateMA(rawData, 5)
   const ma10Data = calculateMA(rawData, 10)
+  
+  console.log('Data generated:', { dates: dates.length, kline: klineData.length, volume: volumeData.length })
   
   const option = {
     backgroundColor: '#1a1a2e',
@@ -85,15 +101,16 @@ const initChart = () => {
       {
         left: '10%',
         right: '8%',
-        top: '15%',
-        bottom: '40%'
+        top: 60,
+        bottom: '40%',
+        height: 'auto'
       },
       {
         left: '10%',
         right: '8%',
-        top: '75%',
-        bottom: '20%',
-        height: '10%'
+        top: '72%',
+        bottom: 80,
+        height: 80
       }
     ],
     xAxis: [
@@ -108,9 +125,7 @@ const initChart = () => {
           }
         },
         axisLabel: {
-          color: '#8392A5',
-          showMinLabel: false,
-          showMaxLabel: false
+          color: '#8392A5'
         },
         splitLine: {
           show: false
@@ -127,9 +142,7 @@ const initChart = () => {
           }
         },
         axisLabel: {
-          color: '#8392A5',
-          showMinLabel: false,
-          showMaxLabel: false
+          color: '#8392A5'
         },
         splitLine: {
           show: false
@@ -187,7 +200,7 @@ const initChart = () => {
         show: true,
         type: 'slider',
         xAxisIndex: [0, 1],
-        bottom: '3%',
+        bottom: 20,
         start: 70,
         end: 100,
         handleStyle: {
@@ -206,7 +219,6 @@ const initChart = () => {
         },
         borderColor: '#8392A5',
         fillerColor: 'rgba(131, 146, 165, 0.2)',
-        handleIcon: 'M10.7,11.9v-1.3H9.3v1.3c-4.9,0.3-8.8,4.4-8.8,9.4c0,5,3.9,9.1,8.8,9.4v1.3h1.3v-1.3c4.9-0.3,8.8-4.4,8.8-9.4C19.5,16.3,15.6,12.2,10.7,11.9z M13.3,24.4H6.7V23h6.6V24.4z M13.3,19.6H6.7v-1.4h6.6V19.6z',
         handleSize: '80%',
         brushSelect: false
       }
@@ -237,13 +249,13 @@ const initChart = () => {
             date = param.name
             const data = param.data
             klineData = {
-              open: data[1],
-              close: data[2],
-              low: data[3],
-              high: data[4]
+              open: data[0],
+              close: data[1],
+              low: data[2],
+              high: data[3]
             }
           } else if (param.seriesName === '成交量') {
-            volume = param.data[1]
+            volume = param.value
           } else if (param.seriesName === 'MA5') {
             ma5 = param.value
           } else if (param.seriesName === 'MA10') {
@@ -314,8 +326,7 @@ const initChart = () => {
           width: 1,
           opacity: 0.8
         },
-        symbol: 'none',
-        step: false
+        symbol: 'none'
       },
       {
         name: 'MA10',
@@ -329,25 +340,22 @@ const initChart = () => {
           width: 1,
           opacity: 0.8
         },
-        symbol: 'none',
-        step: false
+        symbol: 'none'
       },
       {
         name: '成交量',
         type: 'bar',
         xAxisIndex: 1,
         yAxisIndex: 1,
-        data: volumeData.map(item => ({
-          value: [item[0], item[1]],
-          itemStyle: {
-            color: item[2] >= 0 ? 'rgba(0, 218, 60, 0.8)' : 'rgba(236, 0, 0, 0.8)'
-          }
-        }))
+        data: volumeData
       }
     ]
   }
   
   chartInstance.setOption(option)
+  console.log('Chart option set')
+  
+  chartInstance.resize()
 }
 
 const handleResize = () => {
@@ -356,7 +364,10 @@ const handleResize = () => {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
+  console.log('Component mounted')
+  await nextTick()
+  console.log('Next tick completed')
   initChart()
   window.addEventListener('resize', handleResize)
 })
@@ -371,22 +382,21 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="chart-container">
+  <div class="chart-wrapper">
     <div ref="chartRef" class="chart"></div>
   </div>
 </template>
 
 <style scoped>
-.chart-container {
-  flex: 1;
+.chart-wrapper {
   width: 100%;
+  height: 100%;
   min-height: 600px;
 }
 
 .chart {
   width: 100%;
   height: 100%;
-  border-radius: 8px;
-  overflow: hidden;
+  min-height: 600px;
 }
 </style>
