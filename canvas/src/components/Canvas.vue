@@ -188,13 +188,13 @@ const onElementUpdate = ({ id, x, y, width, height, rotation }) => {
   emit('update-element', { id, x, y, width, height, rotation })
 }
 
-const onUpdateMultipleElements = ({ deltaX, deltaY }) => {
-  // 遍历所有选中的元素，更新它们的位置
-  props.selectedElements.forEach(element => {
+const onUpdateMultipleElements = ({ elementsUpdates }) => {
+  // 遍历所有元素更新，直接使用计算好的新位置
+  elementsUpdates.forEach(update => {
     emit('update-element', {
-      id: element.id,
-      x: element.x + deltaX,
-      y: element.y + deltaY
+      id: update.id,
+      x: update.x,
+      y: update.y
     })
   })
 }

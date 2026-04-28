@@ -98,6 +98,7 @@ const isMouseOver = ref(false)
 const isDragging = ref(false)
 const dragStart = reactive({ x: 0, y: 0 })
 const elementStart = reactive({ x: 0, y: 0 })
+const selectedElementsStart = ref({})  // 记录所有选中元素的初始位置
 
 // 缩放相关
 const isResizing = ref(false)
@@ -181,6 +182,15 @@ const onElementMouseDown = (e) => {
   elementStart.x = props.element.x
   elementStart.y = props.element.y
   
+  // 记录所有选中元素的初始位置
+  selectedElementsStart.value = {}
+  props.selectedElements.forEach(el => {
+    selectedElementsStart.value[el.id] = {
+      x: el.x,
+      y: el.y
+    }
+  })
+  
   // 添加全局事件监听
   document.addEventListener('mousemove', onMouseMove)
   document.addEventListener('mouseup', onMouseUp)
@@ -226,9 +236,20 @@ const onMouseMove = (e) => {
     
     // 如果有多个选中元素，使用update-multiple事件一起移动
     if (props.selectedElements.length > 1) {
+      // 计算所有选中元素的新位置
+      const elementsUpdates = []
+      props.selectedElements.forEach(el => {
+        const startPos = selectedElementsStart.value[el.id]
+        if (startPos) {
+          elementsUpdates.push({
+            id: el.id,
+            x: startPos.x + deltaX,
+            y: startPos.y + deltaY
+          })
+        }
+      })
       emit('update-multiple', {
-        deltaX,
-        deltaY
+        elementsUpdates
       })
     } else {
       // 只有一个选中元素，单独移动
