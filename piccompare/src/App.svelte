@@ -9,7 +9,7 @@
   let circleX = 350
   let circleY = 200
   let circleRadius = 70
-  const circleMargin = 8
+  const circleMargin = 4
 
   let isDragging = false
   let dragOffsetX = 0
@@ -41,7 +41,7 @@
   let canvasHeight = 900
   let preparedText = null
 
-  function getCircleIntersectionAtY(lineY, lineHeight) {
+  function getCircleAvoidanceAtY(lineY, lineHeight) {
     const effectiveRadius = circleRadius + circleMargin
     const lineTop = lineY
     const lineBottom = lineY + lineHeight
@@ -49,48 +49,56 @@
     const circleTop = circleY - effectiveRadius
     const circleBottom = circleY + effectiveRadius
     
-    if (lineBottom < circleTop || lineTop > circleBottom) {
+    if (lineBottom <= circleTop || lineTop >= circleBottom) {
       return null
     }
     
-    const intersectTop = Math.max(lineTop, circleTop)
-    const intersectBottom = Math.min(lineBottom, circleBottom)
-    const lineMid = (intersectTop + intersectBottom) / 2
-    
+    const lineMid = (lineTop + lineBottom) / 2
     const dy = Math.abs(lineMid - circleY)
+    
     if (dy >= effectiveRadius) {
       return null
     }
     
     const dx = Math.sqrt(effectiveRadius * effectiveRadius - dy * dy)
     
+    const overlapRatio = (Math.min(lineBottom, circleBottom) - Math.max(lineTop, circleTop)) / lineHeight
+    
     return {
       leftEdge: circleX - dx,
       rightEdge: circleX + dx,
       circleCenterX: circleX,
-      effectiveRadius
+      effectiveRadius,
+      overlapRatio
     }
   }
 
-  function measureTextWidth(textStr) {
+  function wouldTextOverlapCircleAtPoint(textX, textY, textWidth) {
+    const effectiveRadius = circleRadius + circleMargin
+    const lineMid = textY + lineHeight / 2
+    
+    const dy = Math.abs(lineMid - circleY)
+    if (dy >= effectiveRadius) {
+      return false
+    }
+    
+    const dx = Math.sqrt(effectiveRadius * effectiveRadius - dy * dy)
+    const circleLeft = circleX - dx
+    const circleRight = circleX + dx
+    
+    const textEnd = textX + textWidth
+    
+    if (textEnd <= circleLeft || textX >= circleRight) {
+      return false
+    }
+    
+    return true
+  }
+
+  function measureTextWidthHelper(textStr) {
     if (!ctx) return 0
     ctx.font = font
     return ctx.measureText(textStr).width
-  }
-
-  function fitTextToWidth(segments, startIndex, maxWidth) {
-    if (!preparedText || segments.length === 0) return null
-    
-    const result = layoutNextLineRange(preparedText, startIndex, maxWidth)
-    if (result === null) return null
-    
-    const line = materializeLineRange(preparedText, result)
-    return {
-      text: line.text,
-      width: line.width,
-      end: result.end,
-      startIndex: startIndex.segmentIndex
-    }
   }
 
   function layoutTextAroundCircle() {
@@ -99,94 +107,172 @@
     const lines = []
     const textLeft = padding
     const textRight = canvasWidth - padding
-    const textWidth = textRight - textLeft
+    const fullWidth = textRight - textLeft
     
     let cursor = { segmentIndex: 0, graphemeIndex: 0 }
     let currentY = padding
     
     while (true) {
-      const intersection = getCircleIntersectionAtY(currentY, lineHeight)
+      if (currentY > canvasHeight - padding) {
+        break
+      }
       
-      if (intersection === null) {
-        const result = layoutNextLineRange(preparedText, cursor, textWidth)
+      const avoidance = getCircleAvoidanceAtY(currentY, lineHeight)
+      
+      if (avoidance === null) {
+        const result = layoutNextLineRange(preparedText, cursor, fullWidth)
         if (result === null) break
         
         const line = materializeLineRange(preparedText, result)
         if (line.text.trim()) {
           lines.push({
-            type: 'full',
             text: line.text,
             x: textLeft,
             y: currentY,
-            width: textWidth
+            width: line.width
           })
         }
         
         cursor = result.end
         currentY += lineHeight
       } else {
-        const circleLeft = intersection.leftEdge
-        const circleRight = intersection.rightEdge
+        const circleLeft = avoidance.leftEdge
+        const circleRight = avoidance.rightEdge
+        const overlapRatio = avoidance.overlapRatio
         
-        const leftMaxWidth = Math.max(0, circleLeft - textLeft)
-        const rightMaxWidth = Math.max(0, textRight - circleRight)
+        const leftSpace = Math.max(0, circleLeft - textLeft)
+        const rightSpace = Math.max(0, textRight - circleRight)
         
-        if (leftMaxWidth > 0 || rightMaxWidth > 0) {
-          let leftLine = null
-          let rightLine = null
-          let newCursor = cursor
-          
-          if (leftMaxWidth > 10) {
-            const leftResult = layoutNextLineRange(preparedText, cursor, leftMaxWidth)
-            if (leftResult !== null) {
-              const left = materializeLineRange(preparedText, leftResult)
-              if (left.text.trim()) {
-                leftLine = {
-                  type: 'left',
-                  text: left.text,
-                  x: textLeft,
-                  y: currentY,
-                  width: leftMaxWidth
-                }
-                newCursor = leftResult.end
-              }
-            }
-          }
-          
-          if (rightMaxWidth > 10) {
-            const rightResult = layoutNextLineRange(preparedText, newCursor, rightMaxWidth)
-            if (rightResult !== null) {
-              const right = materializeLineRange(preparedText, rightResult)
-              if (right.text.trim()) {
-                const rightTextWidth = right.width
-                rightLine = {
-                  type: 'right',
-                  text: right.text,
-                  x: circleRight,
-                  y: currentY,
-                  width: rightMaxWidth,
-                  textWidth: rightTextWidth
-                }
-                newCursor = rightResult.end
-              }
-            }
-          }
-          
-          if (leftLine) {
-            lines.push(leftLine)
-          }
-          if (rightLine) {
-            lines.push(rightLine)
-          }
-          
-          cursor = newCursor
+        const testResult = layoutNextLineRange(preparedText, cursor, fullWidth)
+        if (testResult === null) break
+        
+        const testLine = materializeLineRange(preparedText, testResult)
+        
+        const lineMid = currentY + lineHeight / 2
+        const effectiveRadius = circleRadius + circleMargin
+        const dy = Math.abs(lineMid - circleY)
+        const dx = dy < effectiveRadius 
+          ? Math.sqrt(effectiveRadius * effectiveRadius - dy * dy)
+          : 0
+        
+        const actualCircleLeft = circleX - dx
+        const actualCircleRight = circleX + dx
+        
+        const willOverlap = wouldTextOverlapCircleAtPoint(textLeft, currentY, testLine.width)
+        
+        if (!willOverlap) {
+          lines.push({
+            text: testLine.text,
+            x: textLeft,
+            y: currentY,
+            width: testLine.width
+          })
+          cursor = testResult.end
+          currentY += lineHeight
+          continue
         }
         
-        currentY += lineHeight
-      }
-      
-      if (currentY > canvasHeight - padding) {
-        break
+        let placed = false
+        let newCursor = cursor
+        
+        if (leftSpace > 15) {
+          const leftResult = layoutNextLineRange(preparedText, cursor, leftSpace)
+          if (leftResult !== null) {
+            const leftLine = materializeLineRange(preparedText, leftResult)
+            if (leftLine.text.trim()) {
+              const leftTextEnd = textLeft + leftLine.width
+              if (leftTextEnd <= actualCircleLeft) {
+                lines.push({
+                  text: leftLine.text,
+                  x: textLeft,
+                  y: currentY,
+                  width: leftLine.width
+                })
+                newCursor = leftResult.end
+                placed = true
+              }
+            }
+          }
+        }
+        
+        if (rightSpace > 15) {
+          const rightResult = layoutNextLineRange(preparedText, newCursor, rightSpace)
+          if (rightResult !== null) {
+            const rightLine = materializeLineRange(preparedText, rightResult)
+            if (rightLine.text.trim()) {
+              const rightTextStart = textRight - rightLine.width
+              if (rightTextStart >= actualCircleRight) {
+                lines.push({
+                  text: rightLine.text,
+                  x: rightTextStart,
+                  y: currentY,
+                  width: rightLine.width
+                })
+                newCursor = rightResult.end
+                placed = true
+              }
+            }
+          }
+        }
+        
+        if (placed) {
+          cursor = newCursor
+          currentY += lineHeight
+        } else {
+          if (overlapRatio > 0.5) {
+            if (actualCircleRight < textLeft + fullWidth / 3) {
+              const narrowWidth = textRight - actualCircleRight
+              if (narrowWidth > 20) {
+                const narrowResult = layoutNextLineRange(preparedText, cursor, narrowWidth)
+                if (narrowResult !== null) {
+                  const narrow = materializeLineRange(preparedText, narrowResult)
+                  if (narrow.text.trim()) {
+                    lines.push({
+                      text: narrow.text,
+                      x: textRight - narrow.width,
+                      y: currentY,
+                      width: narrow.width
+                    })
+                    cursor = narrowResult.end
+                    currentY += lineHeight
+                    continue
+                  }
+                }
+              }
+            } else if (actualCircleLeft > textLeft + fullWidth * 2 / 3) {
+              const narrowWidth = actualCircleLeft - textLeft
+              if (narrowWidth > 20) {
+                const narrowResult = layoutNextLineRange(preparedText, cursor, narrowWidth)
+                if (narrowResult !== null) {
+                  const narrow = materializeLineRange(preparedText, narrowResult)
+                  if (narrow.text.trim()) {
+                    lines.push({
+                      text: narrow.text,
+                      x: textLeft,
+                      y: currentY,
+                      width: narrow.width
+                    })
+                    cursor = narrowResult.end
+                    currentY += lineHeight
+                    continue
+                  }
+                }
+              }
+            }
+            
+            currentY += lineHeight
+            continue
+          } else {
+            lines.push({
+              text: testLine.text,
+              x: textLeft,
+              y: currentY,
+              width: testLine.width
+            })
+            cursor = testResult.end
+            currentY += lineHeight
+          }
+        }
       }
     }
     
@@ -214,14 +300,7 @@
     const lines = layoutTextAroundCircle()
     
     for (const line of lines) {
-      if (line.type === 'full') {
-        ctx.fillText(line.text, line.x, line.y)
-      } else if (line.type === 'left') {
-        ctx.fillText(line.text, line.x, line.y)
-      } else if (line.type === 'right') {
-        const rightX = canvasWidth - padding - line.textWidth
-        ctx.fillText(line.text, rightX, line.y)
-      }
+      ctx.fillText(line.text, line.x, line.y)
     }
 
     const gradient = ctx.createRadialGradient(
