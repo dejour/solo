@@ -147,6 +147,10 @@ const elements = [
 ]
 
 const getChartOptions = () => {
+  const cellWidth = 60
+  const cellHeight = 70
+  const cellGap = 3
+  
   const data = elements.map(element => ({
     name: element.symbol,
     value: [element.col, element.row, element.num, element.symbol, element.name, element.type, element.atomicWeight, element.config],
@@ -231,7 +235,8 @@ const getChartOptions = () => {
     series: [
       {
         type: 'scatter',
-        symbolSize: 60,
+        symbol: 'rect',
+        symbolSize: [cellWidth, cellHeight],
         data: data,
         label: {
           show: true,
@@ -241,15 +246,15 @@ const getChartOptions = () => {
           },
           rich: {
             num: {
-              fontSize: 12,
+              fontSize: 11,
               color: '#333',
-              lineHeight: 15
+              lineHeight: 14
             },
             symbol: {
-              fontSize: 22,
+              fontSize: 20,
               fontWeight: 'bold',
               color: '#000',
-              lineHeight: 25
+              lineHeight: 24
             },
             name: {
               fontSize: 10,
@@ -261,18 +266,18 @@ const getChartOptions = () => {
         },
         itemStyle: {
           borderColor: '#fff',
-          borderWidth: 2,
-          shadowBlur: 5,
-          shadowColor: 'rgba(0, 0, 0, 0.3)'
+          borderWidth: 1,
+          shadowBlur: 2,
+          shadowColor: 'rgba(0, 0, 0, 0.15)'
         },
         emphasis: {
           itemStyle: {
-            shadowBlur: 15,
-            shadowColor: 'rgba(0, 0, 0, 0.5)',
-            borderWidth: 3
+            shadowBlur: 10,
+            shadowColor: 'rgba(0, 0, 0, 0.3)',
+            borderWidth: 2
           },
           scale: true,
-          scaleSize: 8
+          scaleSize: 5
         }
       }
     ]
