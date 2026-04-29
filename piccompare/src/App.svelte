@@ -1,15 +1,16 @@
 <script>
-  import { onMount, tick } from 'svelte'
-  import { flowLayout } from 'pretext-flow'
+  import { onMount } from 'svelte'
+  import { prepareWithSegments, layoutNextLineRange, materializeLineRange } from '@chenglou/pretext'
 
   let canvas
   let container
   let ctx
 
-  let circleX = 300
-  let circleY = 150
-  let circleRadius = 60
-  
+  let circleX = 350
+  let circleY = 200
+  let circleRadius = 70
+  const circleMargin = 8
+
   let isDragging = false
   let dragOffsetX = 0
   let dragOffsetY = 0
@@ -34,69 +35,192 @@
 
   const font = '18px Georgia, serif'
   const lineHeight = 32
-  const fontSize = 18
-  const margin = 12
+  const padding = 40
 
-  let layoutResult = null
   let canvasWidth = 800
-  let canvasHeight = 600
+  let canvasHeight = 900
+  let preparedText = null
 
-  function updateLayout() {
-    if (!ctx) return
+  function getCircleIntersectionAtY(lineY, lineHeight) {
+    const effectiveRadius = circleRadius + circleMargin
+    const lineTop = lineY
+    const lineBottom = lineY + lineHeight
+    
+    const circleTop = circleY - effectiveRadius
+    const circleBottom = circleY + effectiveRadius
+    
+    if (lineBottom < circleTop || lineTop > circleBottom) {
+      return null
+    }
+    
+    const intersectTop = Math.max(lineTop, circleTop)
+    const intersectBottom = Math.min(lineBottom, circleBottom)
+    const lineMid = (intersectTop + intersectBottom) / 2
+    
+    const dy = Math.abs(lineMid - circleY)
+    if (dy >= effectiveRadius) {
+      return null
+    }
+    
+    const dx = Math.sqrt(effectiveRadius * effectiveRadius - dy * dy)
+    
+    return {
+      leftEdge: circleX - dx,
+      rightEdge: circleX + dx,
+      circleCenterX: circleX,
+      effectiveRadius
+    }
+  }
 
-    const padding = 40
-    const availableWidth = canvasWidth - padding * 2
-    const availableHeight = canvasHeight - padding * 2
+  function measureTextWidth(textStr) {
+    if (!ctx) return 0
+    ctx.font = font
+    return ctx.measureText(textStr).width
+  }
 
-    const relativeCircleX = circleX - padding
-    const relativeCircleY = circleY - padding
+  function fitTextToWidth(segments, startIndex, maxWidth) {
+    if (!preparedText || segments.length === 0) return null
+    
+    const result = layoutNextLineRange(preparedText, startIndex, maxWidth)
+    if (result === null) return null
+    
+    const line = materializeLineRange(preparedText, result)
+    return {
+      text: line.text,
+      width: line.width,
+      end: result.end,
+      startIndex: startIndex.segmentIndex
+    }
+  }
 
-    try {
-      layoutResult = flowLayout({
-        text,
-        font,
-        width: availableWidth,
-        lineHeight,
-        embeds: [
-          {
-            id: 'circle',
-            shape: {
-              type: 'circle',
-              radius: circleRadius + margin
-            },
-            position: {
-              type: 'absolute',
-              x: relativeCircleX,
-              y: relativeCircleY
+  function layoutTextAroundCircle() {
+    if (!ctx || !preparedText) return []
+    
+    const lines = []
+    const textLeft = padding
+    const textRight = canvasWidth - padding
+    const textWidth = textRight - textLeft
+    
+    let cursor = { segmentIndex: 0, graphemeIndex: 0 }
+    let currentY = padding
+    
+    while (true) {
+      const intersection = getCircleIntersectionAtY(currentY, lineHeight)
+      
+      if (intersection === null) {
+        const result = layoutNextLineRange(preparedText, cursor, textWidth)
+        if (result === null) break
+        
+        const line = materializeLineRange(preparedText, result)
+        if (line.text.trim()) {
+          lines.push({
+            type: 'full',
+            text: line.text,
+            x: textLeft,
+            y: currentY,
+            width: textWidth
+          })
+        }
+        
+        cursor = result.end
+        currentY += lineHeight
+      } else {
+        const circleLeft = intersection.leftEdge
+        const circleRight = intersection.rightEdge
+        
+        const leftMaxWidth = Math.max(0, circleLeft - textLeft)
+        const rightMaxWidth = Math.max(0, textRight - circleRight)
+        
+        if (leftMaxWidth > 0 || rightMaxWidth > 0) {
+          let leftLine = null
+          let rightLine = null
+          let newCursor = cursor
+          
+          if (leftMaxWidth > 10) {
+            const leftResult = layoutNextLineRange(preparedText, cursor, leftMaxWidth)
+            if (leftResult !== null) {
+              const left = materializeLineRange(preparedText, leftResult)
+              if (left.text.trim()) {
+                leftLine = {
+                  type: 'left',
+                  text: left.text,
+                  x: textLeft,
+                  y: currentY,
+                  width: leftMaxWidth
+                }
+                newCursor = leftResult.end
+              }
             }
           }
-        ]
-      })
-    } catch (e) {
-      console.error('Layout error:', e)
+          
+          if (rightMaxWidth > 10) {
+            const rightResult = layoutNextLineRange(preparedText, newCursor, rightMaxWidth)
+            if (rightResult !== null) {
+              const right = materializeLineRange(preparedText, rightResult)
+              if (right.text.trim()) {
+                const rightTextWidth = right.width
+                rightLine = {
+                  type: 'right',
+                  text: right.text,
+                  x: circleRight,
+                  y: currentY,
+                  width: rightMaxWidth,
+                  textWidth: rightTextWidth
+                }
+                newCursor = rightResult.end
+              }
+            }
+          }
+          
+          if (leftLine) {
+            lines.push(leftLine)
+          }
+          if (rightLine) {
+            lines.push(rightLine)
+          }
+          
+          cursor = newCursor
+        }
+        
+        currentY += lineHeight
+      }
+      
+      if (currentY > canvasHeight - padding) {
+        break
+      }
     }
+    
+    return lines
+  }
 
+  function updateLayout() {
+    if (!ctx || !preparedText) return
     draw()
   }
 
   function draw() {
-    if (!ctx || !layoutResult) return
+    if (!ctx || !preparedText) return
 
     ctx.clearRect(0, 0, canvasWidth, canvasHeight)
 
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(0, 0, canvasWidth, canvasHeight)
 
-    const padding = 40
-
     ctx.font = font
     ctx.fillStyle = '#333333'
     ctx.textBaseline = 'top'
+    ctx.textAlign = 'left'
 
-    for (const line of layoutResult.lines) {
-      const lineY = line.y + padding
-      if (line.text && line.text.trim()) {
-        ctx.fillText(line.text, line.x + padding, lineY)
+    const lines = layoutTextAroundCircle()
+    
+    for (const line of lines) {
+      if (line.type === 'full') {
+        ctx.fillText(line.text, line.x, line.y)
+      } else if (line.type === 'left') {
+        ctx.fillText(line.text, line.x, line.y)
+      } else if (line.type === 'right') {
+        const rightX = canvasWidth - padding - line.textWidth
+        ctx.fillText(line.text, rightX, line.y)
       }
     }
 
@@ -117,9 +241,9 @@
     ctx.stroke()
 
     ctx.beginPath()
-    ctx.arc(circleX, circleY, circleRadius + 4, 0, Math.PI * 2)
-    ctx.setLineDash([5, 5])
-    ctx.strokeStyle = 'rgba(201, 42, 42, 0.3)'
+    ctx.arc(circleX, circleY, circleRadius + circleMargin, 0, Math.PI * 2)
+    ctx.setLineDash([4, 4])
+    ctx.strokeStyle = 'rgba(201, 42, 42, 0.25)'
     ctx.lineWidth = 1
     ctx.stroke()
     ctx.setLineDash([])
@@ -129,18 +253,22 @@
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText('拖动我', circleX, circleY)
+    
+    ctx.textAlign = 'left'
   }
 
   function onMouseDown(e) {
     const rect = canvas.getBoundingClientRect()
-    const mouseX = e.clientX - rect.left
-    const mouseY = e.clientY - rect.top
+    const scaleX = canvasWidth / rect.width
+    const scaleY = canvasHeight / rect.height
+    const mouseX = (e.clientX - rect.left) * scaleX
+    const mouseY = (e.clientY - rect.top) * scaleY
 
     const dx = mouseX - circleX
     const dy = mouseY - circleY
     const distance = Math.sqrt(dx * dx + dy * dy)
 
-    if (distance <= circleRadius) {
+    if (distance <= circleRadius + circleMargin) {
       isDragging = true
       dragOffsetX = dx
       dragOffsetY = dy
@@ -151,23 +279,32 @@
   function onMouseMove(e) {
     if (!isDragging) {
       const rect = canvas.getBoundingClientRect()
-      const mouseX = e.clientX - rect.left
-      const mouseY = e.clientY - rect.top
+      const scaleX = canvasWidth / rect.width
+      const scaleY = canvasHeight / rect.height
+      const mouseX = (e.clientX - rect.left) * scaleX
+      const mouseY = (e.clientY - rect.top) * scaleY
 
       const dx = mouseX - circleX
       const dy = mouseY - circleY
       const distance = Math.sqrt(dx * dx + dy * dy)
 
-      canvas.style.cursor = distance <= circleRadius ? 'grab' : 'default'
+      canvas.style.cursor = distance <= circleRadius + circleMargin ? 'grab' : 'default'
       return
     }
 
     const rect = canvas.getBoundingClientRect()
-    const mouseX = e.clientX - rect.left
-    const mouseY = e.clientY - rect.top
+    const scaleX = canvasWidth / rect.width
+    const scaleY = canvasHeight / rect.height
+    const mouseX = (e.clientX - rect.left) * scaleX
+    const mouseY = (e.clientY - rect.top) * scaleY
 
-    circleX = Math.max(circleRadius, Math.min(canvasWidth - circleRadius, mouseX - dragOffsetX))
-    circleY = Math.max(circleRadius, Math.min(canvasHeight - circleRadius, mouseY - dragOffsetY))
+    const minX = padding + circleRadius + circleMargin
+    const maxX = canvasWidth - padding - circleRadius - circleMargin
+    const minY = padding + circleRadius + circleMargin
+    const maxY = canvasHeight - padding - circleRadius - circleMargin
+
+    circleX = Math.max(minX, Math.min(maxX, mouseX - dragOffsetX))
+    circleY = Math.max(minY, Math.min(maxY, mouseY - dragOffsetY))
 
     updateLayout()
   }
@@ -182,18 +319,19 @@
     canvas.style.cursor = 'default'
   }
 
-  onMount(async () => {
+  onMount(() => {
     ctx = canvas.getContext('2d')
+    preparedText = prepareWithSegments(text, font, { whiteSpace: 'pre-wrap' })
 
     function resizeCanvas() {
       const containerWidth = container.clientWidth
-      canvasWidth = Math.min(800, containerWidth)
-      canvasHeight = 800
+      canvasWidth = Math.min(860, containerWidth)
+      canvasHeight = 900
 
       canvas.width = canvasWidth
       canvas.height = canvasHeight
 
-      circleX = canvasWidth / 2
+      circleX = Math.min(canvasWidth / 2 + 50, canvasWidth - padding - circleRadius - circleMargin)
       circleY = 180
 
       updateLayout()
@@ -211,7 +349,7 @@
 
 <div class="app">
   <h1>文字绕排圆形效果</h1>
-  <p class="instructions">拖动红色圆形在文本区域内移动，文字会自动避让圆形，沿着圆的外轮廓重新排布。</p>
+  <p class="instructions">拖动红色圆形在文本区域内移动。当圆经过某行文字时，文字会自动分成左右两段，分别排在圆的两侧，并沿圆弧留出空白。</p>
   
   <div class="container" bind:this={container}>
     <canvas
@@ -232,6 +370,7 @@
   h1 {
     color: #213547;
     margin-bottom: 0.5rem;
+    font-size: 1.8rem;
   }
 
   .instructions {
@@ -239,6 +378,7 @@
     margin-bottom: 1.5rem;
     font-style: italic;
     font-size: 0.95rem;
+    line-height: 1.6;
   }
 
   .container {
@@ -252,5 +392,7 @@
   canvas {
     display: block;
     cursor: default;
+    max-width: 100%;
+    height: auto;
   }
 </style>
