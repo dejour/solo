@@ -13,14 +13,16 @@
   let selectedBasePair = null
 
   const basePairs = []
-  const totalBasePairs = 30
-  const helixRadius = 80
-  const basePairSpacing = 15
-  const turnsPerBasePair = (2 * Math.PI) / 10
+  const totalBasePairs = 40
+  const helixRadius = 100
+  const basePairSpacing = 12
+  const turnsPerBasePair = (2 * Math.PI) / 12
 
   const colors = {
-    AT: { a: '#ff6b6b', t: '#4ecdc4', bond: '#95e1d3' },
-    CG: { c: '#ffe66d', g: '#a8e6cf', bond: '#f9f871' }
+    AT: '#ff6b6b',
+    CG: '#4ecdc4',
+    backboneLeft: '#e74c3c',
+    backboneRight: '#3498db'
   }
 
   onMount(() => {
@@ -85,7 +87,7 @@
   }
 
   function project(point, centerX, centerY) {
-    const fov = 500
+    const fov = 600
     const scale = fov / (fov + point.z)
     return {
       x: centerX + point.x * scale,
@@ -102,178 +104,210 @@
     const centerX = canvas.width / 2
     const centerY = canvas.height / 2
     
-    const elements = []
-    
-    for (const bp of basePairs) {
-      const pos1 = get3DPosition(bp.index, 0)
-      const pos2 = get3DPosition(bp.index, 1)
-      
-      const rotPos1 = applyRotation(pos1, rotationX, rotationY)
-      const rotPos2 = applyRotation(pos2, rotationX, rotationY)
-      
-      const proj1 = project(rotPos1, centerX, centerY)
-      const proj2 = project(rotPos2, centerX, centerY)
-      
-      const baseColor1 = bp.type === 'AT' ? colors.AT.a : colors.CG.c
-      const baseColor2 = bp.type === 'AT' ? colors.AT.t : colors.CG.g
-      
-      elements.push({
-        type: 'base',
-        x: proj1.x,
-        y: proj1.y,
-        z: proj1.z,
-        scale: proj1.scale,
-        color: baseColor1,
-        basePair: bp,
-        chain: 0
-      })
-      
-      elements.push({
-        type: 'base',
-        x: proj2.x,
-        y: proj2.y,
-        z: proj2.z,
-        scale: proj2.scale,
-        color: baseColor2,
-        basePair: bp,
-        chain: 1
-      })
-      
-      elements.push({
-        type: 'bond',
-        x1: proj1.x,
-        y1: proj1.y,
-        x2: proj2.x,
-        y2: proj2.y,
-        z: (proj1.z + proj2.z) / 2,
-        color: bp.type === 'AT' ? colors.AT.bond : colors.CG.bond,
-        scale: (proj1.scale + proj2.scale) / 2,
-        basePair: bp
-      })
-    }
+    const backbonePoints = [[], []]
     
     for (let chain = 0; chain < 2; chain++) {
-      for (let i = 0; i < totalBasePairs - 1; i++) {
-        const pos1 = get3DPosition(i, chain)
-        const pos2 = get3DPosition(i + 1, chain)
-        
-        const rotPos1 = applyRotation(pos1, rotationX, rotationY)
-        const rotPos2 = applyRotation(pos2, rotationX, rotationY)
-        
-        const proj1 = project(rotPos1, centerX, centerY)
-        const proj2 = project(rotPos2, centerX, centerY)
-        
-        elements.push({
-          type: 'backbone',
-          x1: proj1.x,
-          y1: proj1.y,
-          x2: proj2.x,
-          y2: proj2.y,
-          z: (proj1.z + proj2.z) / 2,
-          scale: (proj1.scale + proj2.scale) / 2
+      for (let i = 0; i < totalBasePairs; i++) {
+        const pos = get3DPosition(i, chain)
+        const rotPos = applyRotation(pos, rotationX, rotationY)
+        const proj = project(rotPos, centerX, centerY)
+        backbonePoints[chain].push({
+          ...proj,
+          originalIndex: i
         })
       }
     }
     
-    elements.sort((a, b) => a.z - b.z)
+    const elements = []
+    
+    for (const bp of basePairs) {
+      const leftPoint = backbonePoints[0][bp.index]
+      const rightPoint = backbonePoints[1][bp.index]
+      
+      elements.push({
+        type: 'rung',
+        x1: leftPoint.x,
+        y1: leftPoint.y,
+        z1: leftPoint.z,
+        x2: rightPoint.x,
+        y2: rightPoint.y,
+        z2: rightPoint.z,
+        basePair: bp,
+        color: colors[bp.type],
+        avgZ: (leftPoint.z + rightPoint.z) / 2,
+        avgScale: (leftPoint.scale + rightPoint.scale) / 2
+      })
+    }
+    
+    elements.sort((a, b) => a.avgZ - b.avgZ)
     
     for (const elem of elements) {
-      if (elem.type === 'backbone') {
+      const isSelected = selectedBasePair && selectedBasePair.id === elem.basePair.id
+      
+      ctx.beginPath()
+      ctx.moveTo(elem.x1, elem.y1)
+      ctx.lineTo(elem.x2, elem.y2)
+      ctx.strokeStyle = isSelected ? '#ffffff' : elem.color
+      ctx.lineWidth = isSelected ? 6 * elem.avgScale : 3 * elem.avgScale
+      ctx.lineCap = 'round'
+      ctx.stroke()
+      
+      if (isSelected) {
         ctx.beginPath()
         ctx.moveTo(elem.x1, elem.y1)
         ctx.lineTo(elem.x2, elem.y2)
-        ctx.strokeStyle = '#2c3e50'
-        ctx.lineWidth = 3 * elem.scale
-        ctx.lineCap = 'round'
+        ctx.strokeStyle = elem.color
+        ctx.lineWidth = 2 * elem.avgScale
         ctx.stroke()
-      } else if (elem.type === 'bond') {
-        const isSelected = selectedBasePair && selectedBasePair.id === elem.basePair.id
-        ctx.beginPath()
-        ctx.moveTo(elem.x1, elem.y1)
-        ctx.lineTo(elem.x2, elem.y2)
-        ctx.strokeStyle = isSelected ? '#fff' : elem.color
-        ctx.lineWidth = (isSelected ? 4 : 2) * elem.scale
-        ctx.setLineDash([5, 5])
-        ctx.stroke()
-        ctx.setLineDash([])
-      } else if (elem.type === 'base') {
-        const isSelected = selectedBasePair && selectedBasePair.id === elem.basePair.id
-        const baseRadius = 8 * elem.scale
-        
-        if (isSelected) {
-          ctx.beginPath()
-          ctx.arc(elem.x, elem.y, baseRadius * 1.5, 0, Math.PI * 2)
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.3)'
-          ctx.fill()
+      }
+    }
+    
+    for (let chain = 0; chain < 2; chain++) {
+      const points = backbonePoints[chain]
+      if (points.length < 2) continue
+      
+      const midIndex = Math.floor(points.length / 2)
+      let frontSegment = []
+      let backSegment = []
+      
+      for (let i = 0; i < points.length - 1; i++) {
+        const segment = {
+          start: points[i],
+          end: points[i + 1],
+          avgZ: (points[i].z + points[i + 1].z) / 2
         }
+        if (segment.avgZ > 0) {
+          frontSegment.push(segment)
+        } else {
+          backSegment.push(segment)
+        }
+      }
+      
+      frontSegment.sort((a, b) => a.avgZ - b.avgZ)
+      
+      for (const segment of backSegment) {
+        drawBackboneSegment(segment, chain)
+      }
+      
+      for (const segment of frontSegment) {
+        drawBackboneSegment(segment, chain)
+      }
+    }
+    
+    for (let chain = 0; chain < 2; chain++) {
+      for (const point of backbonePoints[chain]) {
+        const bp = basePairs[point.originalIndex]
+        const isSelected = selectedBasePair && selectedBasePair.id === bp.id
         
         ctx.beginPath()
-        ctx.arc(elem.x, elem.y, baseRadius, 0, Math.PI * 2)
-        ctx.fillStyle = isSelected ? '#fff' : elem.color
+        ctx.arc(point.x, point.y, 4 * point.scale, 0, Math.PI * 2)
+        ctx.fillStyle = isSelected ? '#ffffff' : (chain === 0 ? colors.backboneLeft : colors.backboneRight)
         ctx.fill()
         
-        if (elem.scale > 0.5) {
-          const baseName = elem.basePair.type === 'AT' 
-            ? (elem.chain === 0 ? 'A' : 'T')
-            : (elem.chain === 0 ? 'C' : 'G')
-          ctx.fillStyle = isSelected ? elem.color : '#000'
-          ctx.font = `${Math.max(8, 12 * elem.scale)}px Arial`
+        if (isSelected && point.scale > 0.6) {
+          ctx.fillStyle = '#000'
+          ctx.font = `${Math.max(8, 10 * point.scale)}px Arial`
           ctx.textAlign = 'center'
           ctx.textBaseline = 'middle'
-          ctx.fillText(baseName, elem.x, elem.y)
+          const baseLabel = bp.type === 'AT' 
+            ? (chain === 0 ? 'A' : 'T') 
+            : (chain === 0 ? 'C' : 'G')
+          ctx.fillText(baseLabel, point.x, point.y)
         }
       }
     }
     
     if (selectedBasePair) {
-      const pos1 = get3DPosition(selectedBasePair.index, 0)
-      const pos2 = get3DPosition(selectedBasePair.index, 1)
+      const leftPoint = backbonePoints[0][selectedBasePair.index]
+      const rightPoint = backbonePoints[1][selectedBasePair.index]
       
-      const rotPos1 = applyRotation(pos1, rotationX, rotationY)
-      const rotPos2 = applyRotation(pos2, rotationX, rotationY)
-      
-      const proj1 = project(rotPos1, centerX, centerY)
-      const proj2 = project(rotPos2, centerX, centerY)
-      
-      const midX = (proj1.x + proj2.x) / 2
-      const midY = Math.min(proj1.y, proj2.y) - 40
+      const midX = (leftPoint.x + rightPoint.x) / 2
+      const midY = Math.min(leftPoint.y, rightPoint.y) - 35
       
       const base1 = selectedBasePair.type === 'AT' ? 'A' : 'C'
       const base2 = selectedBasePair.type === 'AT' ? 'T' : 'G'
       
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.8)'
-      ctx.fillRect(midX - 70, midY - 25, 140, 50)
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.85)'
+      const boxWidth = 130
+      const boxHeight = 45
+      ctx.fillRect(midX - boxWidth / 2, midY - boxHeight / 2, boxWidth, boxHeight)
       
-      ctx.strokeStyle = selectedBasePair.type === 'AT' ? colors.AT.bond : colors.CG.bond
+      ctx.strokeStyle = colors[selectedBasePair.type]
       ctx.lineWidth = 2
-      ctx.strokeRect(midX - 70, midY - 25, 140, 50)
+      ctx.strokeRect(midX - boxWidth / 2, midY - boxHeight / 2, boxWidth, boxHeight)
       
-      ctx.fillStyle = '#fff'
+      ctx.fillStyle = '#ffffff'
       ctx.font = 'bold 16px Arial'
       ctx.textAlign = 'center'
-      ctx.fillText(`${base1} - ${base2}`, midX, midY)
+      ctx.textBaseline = 'middle'
+      ctx.fillText(`${base1} - ${base2}`, midX, midY - 6)
       
-      ctx.font = '12px Arial'
-      ctx.fillStyle = '#aaa'
-      ctx.fillText(`碱基对 #${selectedBasePair.index + 1}`, midX, midY + 18)
+      ctx.font = '11px Arial'
+      ctx.fillStyle = '#aaaaaa'
+      ctx.fillText(`碱基对 #${selectedBasePair.index + 1}`, midX, midY + 12)
     }
     
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)'
-    ctx.font = '14px Arial'
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)'
+    ctx.font = '13px Arial'
     ctx.textAlign = 'left'
     ctx.fillText('拖拽: 旋转视角 | 空格: 暂停/继续 | 点击碱基对: 查看详情', 20, canvas.height - 20)
     
     if (isPaused) {
       ctx.fillStyle = 'rgba(255, 200, 0, 0.9)'
-      ctx.font = 'bold 24px Arial'
+      ctx.font = 'bold 22px Arial'
       ctx.textAlign = 'center'
-      ctx.fillText('已暂停', centerX, 50)
+      ctx.fillText('已暂停', centerX, 45)
     }
+    
+    const legendX = 20
+    const legendY = 20
+    const legendSpacing = 25
+    
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)'
+    ctx.font = 'bold 12px Arial'
+    ctx.textAlign = 'left'
+    ctx.fillText('图例:', legendX, legendY)
+    
+    ctx.beginPath()
+    ctx.moveTo(legendX, legendY + 15)
+    ctx.lineTo(legendX + 25, legendY + 15)
+    ctx.strokeStyle = colors.AT
+    ctx.lineWidth = 3
+    ctx.stroke()
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)'
+    ctx.font = '11px Arial'
+    ctx.fillText('A-T 碱基对', legendX + 30, legendY + 18)
+    
+    ctx.beginPath()
+    ctx.moveTo(legendX, legendY + 15 + legendSpacing)
+    ctx.lineTo(legendX + 25, legendY + 15 + legendSpacing)
+    ctx.strokeStyle = colors.CG
+    ctx.lineWidth = 3
+    ctx.stroke()
+    ctx.fillText('C-G 碱基对', legendX + 30, legendY + 18 + legendSpacing)
+  }
+
+  function drawBackboneSegment(segment, chain) {
+    const { start, end } = segment
+    
+    ctx.beginPath()
+    ctx.moveTo(start.x, start.y)
+    
+    const midX = (start.x + end.x) / 2
+    const midY = (start.y + end.y) / 2
+    const midScale = (start.scale + end.scale) / 2
+    
+    ctx.lineTo(end.x, end.y)
+    
+    ctx.strokeStyle = chain === 0 ? colors.backboneLeft : colors.backboneRight
+    ctx.lineWidth = 5 * midScale
+    ctx.lineCap = 'round'
+    ctx.stroke()
   }
 
   function animate() {
     if (!isPaused) {
-      rotationY += 0.008
+      rotationY += 0.006
     }
     draw()
     animationId = requestAnimationFrame(animate)
@@ -292,6 +326,7 @@
     const centerY = canvas.height / 2
     
     let clickedBasePair = null
+    let closestDist = Infinity
     
     for (const bp of basePairs) {
       const pos1 = get3DPosition(bp.index, 0)
@@ -303,14 +338,14 @@
       const proj1 = project(rotPos1, centerX, centerY)
       const proj2 = project(rotPos2, centerX, centerY)
       
-      const dist1 = Math.sqrt((clickX - proj1.x) ** 2 + (clickY - proj1.y) ** 2)
-      const dist2 = Math.sqrt((clickX - proj2.x) ** 2 + (clickY - proj2.y) ** 2)
+      const dist = pointToLineDistance(clickX, clickY, proj1.x, proj1.y, proj2.x, proj2.y)
+      const clickThreshold = 20 * Math.max(proj1.scale, proj2.scale)
       
-      const clickRadius = 15 * Math.max(proj1.scale, proj2.scale)
-      
-      if (dist1 < clickRadius || dist2 < clickRadius) {
-        if (!clickedBasePair || proj1.z > clickedBasePair.z) {
-          clickedBasePair = { ...bp, z: Math.max(proj1.z, proj2.z) }
+      if (dist < clickThreshold) {
+        const avgZ = (proj1.z + proj2.z) / 2
+        if (!clickedBasePair || avgZ > clickedBasePair.z) {
+          clickedBasePair = { ...bp, z: avgZ }
+          closestDist = dist
         }
       }
     }
@@ -324,6 +359,36 @@
     } else {
       selectedBasePair = null
     }
+  }
+
+  function pointToLineDistance(px, py, x1, y1, x2, y2) {
+    const A = px - x1
+    const B = py - y1
+    const C = x2 - x1
+    const D = y2 - y1
+    
+    const dot = A * C + B * D
+    const lenSq = C * C + D * D
+    let param = -1
+    
+    if (lenSq !== 0) param = dot / lenSq
+    
+    let xx, yy
+    
+    if (param < 0) {
+      xx = x1
+      yy = y1
+    } else if (param > 1) {
+      xx = x2
+      yy = y2
+    } else {
+      xx = x1 + param * C
+      yy = y1 + param * D
+    }
+    
+    const dx = px - xx
+    const dy = py - yy
+    return Math.sqrt(dx * dx + dy * dy)
   }
 
   function handleMouseMove(e) {
