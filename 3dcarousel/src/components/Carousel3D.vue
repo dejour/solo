@@ -45,31 +45,21 @@
 
 <style scoped>
 /* ============================================
-   透视图片走廊（连续衔接版）
+   透视图片走廊（增强透视版）
    
-   核心设计原理：
-   1. 使用一条连续的弧形走廊路径
-   2. 8张卡片通过不同的 animation-delay 分布在路径上
-   3. 卡片从左到右平滑流动，经过走廊的不同位置
-   4. 中间远处有多张较小卡片连续衔接，无空洞
+   核心优化：
+   1. 增大卡片大小差异：近处 scale 1.2，远处 scale 0.35
+   2. 增大倾斜角度：近处 rotateY 35°（明显向内倾斜）
+   3. 增大 translateZ 差异：近处 translateZ 200px（靠近镜头），远处 translateZ -600px（远离）
+   4. 调整 perspective：增强透视感
    
-   路径设计（从左到右）：
-   - 左侧近处：大卡片(1.0)，向右倾斜(22°)，透明(1.0)
-   - 左中：较大卡片(0.9)，向右倾斜(16°)，透明(0.95)
-   - 左远：中等卡片(0.75)，向右倾斜(10°)，透明(0.85)
-   - 中心：最小卡片(0.5)，无倾斜，透明(0.6) - 消失点
-   - 右远：中等卡片(0.75)，向左倾斜(-10°)，透明(0.85)
-   - 右中：较大卡片(0.9)，向左倾斜(-16°)，透明(0.95)
-   - 右侧近处：大卡片(1.0)，向左倾斜(-22°)，透明(1.0)
-   
-   关键技术：
-   - 使用 perspective + translateZ 实现 3D 深度
-   - 使用 rotateY 实现卡片向内倾斜
-   - 使用 scale 实现近大远小的透视效果
-   - 使用 animation-delay 实现卡片连续分布
+   关键视觉差异：
+   - 左侧卡片：大(scale 1.2)、向右内侧倾斜(rotateY 35°)、靠近镜头(translateZ 200px)
+   - 中间卡片：极小(scale 0.35)、无倾斜、远离镜头(translateZ -600px)
+   - 右侧卡片：大(scale 1.2)、向左内侧倾斜(rotateY -35°)、靠近镜头(translateZ 200px)
    ============================================ */
 
-/* 容器 - 设置 3D 透视环境 */
+/* 容器 - 增强 3D 透视环境 */
 .carousel-container {
   position: relative;
   width: 100%;
@@ -80,8 +70,8 @@
   overflow: hidden;
   background: linear-gradient(135deg, #0a0a14 0%, #141428 50%, #1a1a3c 100%);
   
-  /* 3D 透视参数 */
-  perspective: 1800px;
+  /* 增强透视：减小 perspective 值，让透视感更强烈 */
+  perspective: 1200px;
   perspective-origin: 50% 50%;
 }
 
@@ -103,41 +93,41 @@
   justify-content: center;
   align-items: center;
   
-  /* 动画：20秒周期，线性缓动，无限循环 */
-  animation: corridorFlow 20s linear infinite;
+  /* 动画：24秒周期，线性缓动，无限循环 */
+  animation: corridorFlow 24s linear infinite;
 }
 
 /* 
    卡片分布策略：
-   动画周期 20秒
-   8张卡片，每张间隔 20/8 = 2.5秒
+   动画周期 24秒
+   8张卡片，每张间隔 24/8 = 3秒
    
    通过负延迟让卡片从动画的不同位置开始
    这样在 t=0 时刻，8张卡片分布在走廊的不同位置
    
    延迟计算：
-   card1: -17.5s = 2.5s 位置（刚进入左近处）
-   card2: -15s = 5s 位置（左近处）
-   card3: -12.5s = 7.5s 位置（左中）
-   card4: -10s = 10s 位置（左远）
-   card5: -7.5s = 12.5s 位置（中心）
-   card6: -5s = 15s 位置（右远）
-   card7: -2.5s = 17.5s 位置（右中）
+   card1: -21s = 3s 位置（刚进入左近处）
+   card2: -18s = 6s 位置（左近处）
+   card3: -15s = 9s 位置（左中）
+   card4: -12s = 12s 位置（左远）
+   card5: -9s = 15s 位置（中心）
+   card6: -6s = 18s 位置（右远）
+   card7: -3s = 21s 位置（右中）
    card8: 0s = 0s 位置（左外侧，刚要进入）
 */
-.corridor-card:nth-child(1) { animation-delay: -17.5s; }
-.corridor-card:nth-child(2) { animation-delay: -15s; }
-.corridor-card:nth-child(3) { animation-delay: -12.5s; }
-.corridor-card:nth-child(4) { animation-delay: -10s; }
-.corridor-card:nth-child(5) { animation-delay: -7.5s; }
-.corridor-card:nth-child(6) { animation-delay: -5s; }
-.corridor-card:nth-child(7) { animation-delay: -2.5s; }
+.corridor-card:nth-child(1) { animation-delay: -21s; }
+.corridor-card:nth-child(2) { animation-delay: -18s; }
+.corridor-card:nth-child(3) { animation-delay: -15s; }
+.corridor-card:nth-child(4) { animation-delay: -12s; }
+.corridor-card:nth-child(5) { animation-delay: -9s; }
+.corridor-card:nth-child(6) { animation-delay: -6s; }
+.corridor-card:nth-child(7) { animation-delay: -3s; }
 .corridor-card:nth-child(8) { animation-delay: 0s; }
 
 /* 图片样式 */
 .card-image {
-  width: 220px;
-  height: 330px;
+  width: 200px;
+  height: 300px;
   object-fit: cover;
   border-radius: 12px;
   box-shadow: 
@@ -147,27 +137,25 @@
 }
 
 /* ============================================
-   核心动画：走廊流动
+   核心动画：走廊流动（增强透视版）
    
-   动画周期 20秒
+   动画周期 24秒
    
-   时间轴（20秒 = 8个关键帧 × 2.5秒/帧）：
-   0% (0s):     左外侧 - 不可见
-   12.5% (2.5s): 刚进入左近处
-   25% (5s):    左近处 - 大，向右倾斜
-   37.5% (7.5s): 左中 - 较大，向右倾斜
-   50% (10s):   左远 - 中等，向右倾斜
-   62.5% (12.5s): 中心 - 最小，无倾斜（消失点）
-   75% (15s):   右远 - 中等，向左倾斜
-   87.5% (17.5s): 右中 - 较大，向左倾斜
-   100% (20s):  右近处 - 大，向左倾斜，然后淡出
+   关键视觉差异：
+   - 左侧近处：scale 1.2 (大) + rotateY 35° (明显向右倾斜) + translateZ 200px (靠近镜头)
+   - 中心远处：scale 0.35 (极小) + rotateY 0° (无倾斜) + translateZ -600px (远离镜头)
+   - 右侧近处：scale 1.2 (大) + rotateY -35° (明显向左倾斜) + translateZ 200px (靠近镜头)
    
-   关键特性：
-   1. 完全线性过渡，无暂停
-   2. 卡片大小连续变化：1.0→0.9→0.75→0.5→0.75→0.9→1.0
-   3. 倾斜角度连续变化：22°→16°→10°→0°→-10°→-16°→-22°
-   4. z-index 随位置动态变化：近处在上层
-   5. 8张卡片通过不同延迟分布在路径上，形成连续走廊
+   时间轴：
+   0% (0s):      左外侧 - 不可见
+   12.5% (3s):   刚进入左近处 - 开始可见
+   25% (6s):     左近处 - 最大、最倾斜、最靠近镜头
+   37.5% (9s):   左中 - 较大、较倾斜
+   50% (12s):    左远 - 中等、轻微倾斜
+   62.5% (15s):  中心 - 最小、无倾斜、最远离
+   75% (18s):    右远 - 中等、轻微倾斜
+   87.5% (21s):  右中 - 较大、较倾斜
+   100% (24s):   右近处 - 最大、最倾斜、最靠近镜头
    ============================================ */
 
 @keyframes corridorFlow {
@@ -175,10 +163,10 @@
   0% {
     transform: 
       translate(-50%, -50%)
-      translateX(-1200px)
-      translateZ(0px)
-      scale(1.0)
-      rotateY(25deg);
+      translateX(-1400px)
+      translateZ(100px)
+      scale(1.1)
+      rotateY(38deg);
     opacity: 0;
     z-index: 100;
   }
@@ -187,94 +175,94 @@
   12.5% {
     transform: 
       translate(-50%, -50%)
-      translateX(-950px)
-      translateZ(0px)
-      scale(1.0)
-      rotateY(22deg);
+      translateX(-1050px)
+      translateZ(180px)
+      scale(1.18)
+      rotateY(36deg);
     opacity: 1;
     z-index: 100;
   }
   
-  /* 25%: 左近处 - 大卡片，向右倾斜 */
+  /* 25%: 左近处 - 最大、最倾斜、最靠近镜头 */
   25% {
     transform: 
       translate(-50%, -50%)
       translateX(-700px)
-      translateZ(-50px)
-      scale(0.95)
-      rotateY(18deg);
-    opacity: 0.98;
-    z-index: 95;
+      translateZ(200px)
+      scale(1.2)
+      rotateY(35deg);
+    opacity: 1;
+    z-index: 100;
   }
   
-  /* 37.5%: 左中 - 较大卡片，向右倾斜 */
+  /* 37.5%: 左中 - 较大、较倾斜 */
   37.5% {
     transform: 
       translate(-50%, -50%)
-      translateX(-450px)
-      translateZ(-150px)
-      scale(0.82)
-      rotateY(12deg);
-    opacity: 0.9;
+      translateX(-400px)
+      translateZ(-50px)
+      scale(0.9)
+      rotateY(22deg);
+    opacity: 0.92;
     z-index: 85;
   }
   
-  /* 50%: 左远 - 中等卡片，向右倾斜 */
+  /* 50%: 左远 - 中等、轻微倾斜 */
   50% {
     transform: 
       translate(-50%, -50%)
-      translateX(-220px)
-      translateZ(-280px)
-      scale(0.65)
-      rotateY(6deg);
+      translateX(-180px)
+      translateZ(-300px)
+      scale(0.6)
+      rotateY(10deg);
     opacity: 0.75;
-    z-index: 65;
+    z-index: 60;
   }
   
-  /* 62.5%: 中心 - 最小卡片，无倾斜（消失点） */
+  /* 62.5%: 中心 - 最小、无倾斜、最远离 */
   62.5% {
     transform: 
       translate(-50%, -50%)
       translateX(0px)
-      translateZ(-380px)
-      scale(0.52)
+      translateZ(-600px)
+      scale(0.35)
       rotateY(0deg);
-    opacity: 0.6;
-    z-index: 52;
+    opacity: 0.5;
+    z-index: 35;
   }
   
-  /* 75%: 右远 - 中等卡片，向左倾斜 */
+  /* 75%: 右远 - 中等、轻微倾斜 */
   75% {
     transform: 
       translate(-50%, -50%)
-      translateX(220px)
-      translateZ(-280px)
-      scale(0.65)
-      rotateY(-6deg);
+      translateX(180px)
+      translateZ(-300px)
+      scale(0.6)
+      rotateY(-10deg);
     opacity: 0.75;
-    z-index: 65;
+    z-index: 60;
   }
   
-  /* 87.5%: 右中 - 较大卡片，向左倾斜 */
+  /* 87.5%: 右中 - 较大、较倾斜 */
   87.5% {
     transform: 
       translate(-50%, -50%)
-      translateX(450px)
-      translateZ(-150px)
-      scale(0.82)
-      rotateY(-12deg);
-    opacity: 0.9;
+      translateX(400px)
+      translateZ(-50px)
+      scale(0.9)
+      rotateY(-22deg);
+    opacity: 0.92;
     z-index: 85;
   }
   
-  /* 100%: 右近处 - 大卡片，向左倾斜，然后淡出 */
+  /* 100%: 右近处 - 最大、最倾斜、最靠近镜头 */
   100% {
     transform: 
       translate(-50%, -50%)
-      translateX(950px)
-      translateZ(0px)
-      scale(1.0)
-      rotateY(-22deg);
+      translateX(1050px)
+      translateZ(180px)
+      scale(1.18)
+      rotateY(-36deg);
     opacity: 1;
     z-index: 100;
   }
@@ -283,14 +271,13 @@
 /* ============================================
    渐变遮罩层
    隐藏两端，增强走廊沉浸感
-   调整为较窄的遮罩，显示更多卡片
    ============================================ */
 
 .fade-mask {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 12%;
+  width: 10%;
   pointer-events: none;
   z-index: 1000;
 }
@@ -300,7 +287,7 @@
   background: linear-gradient(
     to right,
     #0a0a14 0%,
-    #0a0a14 30%,
+    #0a0a14 20%,
     transparent 100%
   );
 }
@@ -310,7 +297,7 @@
   background: linear-gradient(
     to left,
     #0a0a14 0%,
-    #0a0a14 30%,
+    #0a0a14 20%,
     transparent 100%
   );
 }
@@ -321,16 +308,74 @@
 
 @media (max-width: 768px) {
   .carousel-container {
-    perspective: 1500px;
+    perspective: 1000px;
   }
   
   .card-image {
-    width: 160px;
-    height: 240px;
+    width: 140px;
+    height: 210px;
   }
   
   .corridor-card {
-    animation: corridorFlowTablet 18s linear infinite;
+    animation: corridorFlowTablet 20s linear infinite;
+  }
+  
+  .fade-mask {
+    width: 12%;
+  }
+}
+
+@keyframes corridorFlowTablet {
+  0% {
+    transform: translate(-50%, -50%) translateX(-1100px) translateZ(80px) scale(1.05) rotateY(32deg);
+    opacity: 0; z-index: 100;
+  }
+  12.5% {
+    transform: translate(-50%, -50%) translateX(-800px) translateZ(140px) scale(1.1) rotateY(30deg);
+    opacity: 1; z-index: 100;
+  }
+  25% {
+    transform: translate(-50%, -50%) translateX(-550px) translateZ(160px) scale(1.12) rotateY(28deg);
+    opacity: 1; z-index: 100;
+  }
+  37.5% {
+    transform: translate(-50%, -50%) translateX(-300px) translateZ(-40px) scale(0.82) rotateY(18deg);
+    opacity: 0.92; z-index: 85;
+  }
+  50% {
+    transform: translate(-50%, -50%) translateX(-140px) translateZ(-240px) scale(0.55) rotateY(8deg);
+    opacity: 0.75; z-index: 60;
+  }
+  62.5% {
+    transform: translate(-50%, -50%) translateX(0px) translateZ(-480px) scale(0.32) rotateY(0deg);
+    opacity: 0.5; z-index: 35;
+  }
+  75% {
+    transform: translate(-50%, -50%) translateX(140px) translateZ(-240px) scale(0.55) rotateY(-8deg);
+    opacity: 0.75; z-index: 60;
+  }
+  87.5% {
+    transform: translate(-50%, -50%) translateX(300px) translateZ(-40px) scale(0.82) rotateY(-18deg);
+    opacity: 0.92; z-index: 85;
+  }
+  100% {
+    transform: translate(-50%, -50%) translateX(800px) translateZ(140px) scale(1.1) rotateY(-30deg);
+    opacity: 1; z-index: 100;
+  }
+}
+
+@media (max-width: 480px) {
+  .carousel-container {
+    perspective: 900px;
+  }
+  
+  .card-image {
+    width: 110px;
+    height: 165px;
+  }
+  
+  .corridor-card {
+    animation: corridorFlowMobile 18s linear infinite;
   }
   
   .fade-mask {
@@ -338,99 +383,41 @@
   }
 }
 
-@keyframes corridorFlowTablet {
-  0% {
-    transform: translate(-50%, -50%) translateX(-950px) translateZ(0px) scale(0.95) rotateY(22deg);
-    opacity: 0; z-index: 100;
-  }
-  12.5% {
-    transform: translate(-50%, -50%) translateX(-750px) translateZ(0px) scale(0.95) rotateY(18deg);
-    opacity: 1; z-index: 100;
-  }
-  25% {
-    transform: translate(-50%, -50%) translateX(-550px) translateZ(-40px) scale(0.88) rotateY(14deg);
-    opacity: 0.98; z-index: 95;
-  }
-  37.5% {
-    transform: translate(-50%, -50%) translateX(-350px) translateZ(-120px) scale(0.75) rotateY(9deg);
-    opacity: 0.9; z-index: 85;
-  }
-  50% {
-    transform: translate(-50%, -50%) translateX(-170px) translateZ(-220px) scale(0.6) rotateY(4.5deg);
-    opacity: 0.75; z-index: 65;
-  }
-  62.5% {
-    transform: translate(-50%, -50%) translateX(0px) translateZ(-300px) scale(0.48) rotateY(0deg);
-    opacity: 0.6; z-index: 52;
-  }
-  75% {
-    transform: translate(-50%, -50%) translateX(170px) translateZ(-220px) scale(0.6) rotateY(-4.5deg);
-    opacity: 0.75; z-index: 65;
-  }
-  87.5% {
-    transform: translate(-50%, -50%) translateX(350px) translateZ(-120px) scale(0.75) rotateY(-9deg);
-    opacity: 0.9; z-index: 85;
-  }
-  100% {
-    transform: translate(-50%, -50%) translateX(750px) translateZ(0px) scale(0.95) rotateY(-18deg);
-    opacity: 1; z-index: 100;
-  }
-}
-
-@media (max-width: 480px) {
-  .carousel-container {
-    perspective: 1200px;
-  }
-  
-  .card-image {
-    width: 120px;
-    height: 180px;
-  }
-  
-  .corridor-card {
-    animation: corridorFlowMobile 16s linear infinite;
-  }
-  
-  .fade-mask {
-    width: 18%;
-  }
-}
-
 @keyframes corridorFlowMobile {
   0% {
-    transform: translate(-50%, -50%) translateX(-750px) translateZ(0px) scale(0.85) rotateY(18deg);
+    transform: translate(-50%, -50%) translateX(-900px) translateZ(60px) scale(1.0) rotateY(28deg);
     opacity: 0; z-index: 100;
   }
   12.5% {
-    transform: translate(-50%, -50%) translateX(-600px) translateZ(0px) scale(0.85) rotateY(15deg);
+    transform: translate(-50%, -50%) translateX(-650px) translateZ(100px) scale(1.05) rotateY(26deg);
     opacity: 1; z-index: 100;
   }
   25% {
-    transform: translate(-50%, -50%) translateX(-450px) translateZ(-30px) scale(0.78) rotateY(11deg);
-    opacity: 0.98; z-index: 95;
+    transform: translate(-50%, -50%) translateX(-450px) translateZ(120px) scale(1.08) rotateY(24deg);
+    opacity: 1; z-index: 100;
   }
   37.5% {
-    transform: translate(-50%, -50%) translateX(-280px) translateZ(-90px) scale(0.68) rotateY(7deg);
-    opacity: 0.9; z-index: 85;
+    transform: translate(-50%, -50%) translateX(-250px) translateZ(-30px) scale(0.78) rotateY(15deg);
+    opacity: 0.92; z-index: 85;
   }
   50% {
-    transform: translate(-50%, -50%) translateX(-130px) translateZ(-170px) scale(0.55) rotateY(3.5deg);
-    opacity: 0.75; z-index: 65;
+    transform: translate(-50%, -50%) translateX(-110px) translateZ(-200px) scale(0.52) rotateY(6deg);
+    opacity: 0.75; z-index: 60;
   }
   62.5% {
-    transform: translate(-50%, -50%) translateX(0px) translateZ(-230px) scale(0.45) rotateY(0deg);
-    opacity: 0.6; z-index: 52;
+    transform: translate(-50%, -50%) translateX(0px) translateZ(-400px) scale(0.3) rotateY(0deg);
+    opacity: 0.5; z-index: 35;
   }
   75% {
-    transform: translate(-50%, -50%) translateX(130px) translateZ(-170px) scale(0.55) rotateY(-3.5deg);
-    opacity: 0.75; z-index: 65;
+    transform: translate(-50%, -50%) translateX(110px) translateZ(-200px) scale(0.52) rotateY(-6deg);
+    opacity: 0.75; z-index: 60;
   }
   87.5% {
-    transform: translate(-50%, -50%) translateX(280px) translateZ(-90px) scale(0.68) rotateY(-7deg);
-    opacity: 0.9; z-index: 85;
+    transform: translate(-50%, -50%) translateX(250px) translateZ(-30px) scale(0.78) rotateY(-15deg);
+    opacity: 0.92; z-index: 85;
   }
   100% {
-    transform: translate(-50%, -50%) translateX(600px) translateZ(0px) scale(0.85) rotateY(-15deg);
+    transform: translate(-50%, -50%) translateX(650px) translateZ(100px) scale(1.05) rotateY(-26deg);
     opacity: 1; z-index: 100;
   }
 }
