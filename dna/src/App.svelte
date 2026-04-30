@@ -17,6 +17,8 @@
   const helixRadius = 100
   const basePairSpacing = 12
   const turnsPerBasePair = (2 * Math.PI) / 12
+  
+  const backboneSamplesPerRung = 8
 
   const colors = {
     AT: '#ff6b6b',
@@ -55,9 +57,9 @@
     canvas.height = window.innerHeight
   }
 
-  function get3DPosition(basePairIndex, chain) {
-    const angle = basePairIndex * turnsPerBasePair
-    const y = (basePairIndex - totalBasePairs / 2) * basePairSpacing
+  function get3DPositionAt(index, chain) {
+    const angle = index * turnsPerBasePair / backboneSamplesPerRung
+    const y = (index / backboneSamplesPerRung - totalBasePairs / 2) * basePairSpacing
     
     const chainAngle = chain === 0 ? angle : angle + Math.PI
     
@@ -65,6 +67,10 @@
     const z = helixRadius * Math.sin(chainAngle)
     
     return { x, y, z }
+  }
+
+  function get3DPosition(basePairIndex, chain) {
+    return get3DPositionAt(basePairIndex * backboneSamplesPerRung, chain)
   }
 
   function applyRotation(point, rotX, rotY) {
@@ -104,28 +110,30 @@
     const centerX = canvas.width / 2
     const centerY = canvas.height / 2
     
+    const totalSamples = (totalBasePairs - 1) * backboneSamplesPerRung + 1
     const backbonePoints = [[], []]
     
     for (let chain = 0; chain < 2; chain++) {
-      for (let i = 0; i < totalBasePairs; i++) {
-        const pos = get3DPosition(i, chain)
+      for (let i = 0; i < totalSamples; i++) {
+        const pos = get3DPositionAt(i, chain)
         const rotPos = applyRotation(pos, rotationX, rotationY)
         const proj = project(rotPos, centerX, centerY)
         backbonePoints[chain].push({
           ...proj,
-          originalIndex: i
+          sampleIndex: i,
+          basePairIndex: Math.floor(i / backboneSamplesPerRung)
         })
       }
     }
     
-    const elements = []
+    const rungElements = []
     
     for (const bp of basePairs) {
-      const leftPoint = backbonePoints[0][bp.index]
-      const rightPoint = backbonePoints[1][bp.index]
+      const sampleIndex = bp.index * backboneSamplesPerRung
+      const leftPoint = backbonePoints[0][sampleIndex]
+      const rightPoint = backbonePoints[1][sampleIndex]
       
-      elements.push({
-        type: 'rung',
+      rungElements.push({
         x1: leftPoint.x,
         y1: leftPoint.y,
         z1: leftPoint.z,
@@ -139,87 +147,83 @@
       })
     }
     
-    elements.sort((a, b) => a.avgZ - b.avgZ)
+    rungElements.sort((a, b) => a.avgZ - b.avgZ)
     
-    for (const elem of elements) {
-      const isSelected = selectedBasePair && selectedBasePair.id === elem.basePair.id
+    for (let chain = 0; chain < 2; chain++) {
+      const points = backbonePoints[chain]
+      const segments = []
       
-      ctx.beginPath()
-      ctx.moveTo(elem.x1, elem.y1)
-      ctx.lineTo(elem.x2, elem.y2)
-      ctx.strokeStyle = isSelected ? '#ffffff' : elem.color
-      ctx.lineWidth = isSelected ? 6 * elem.avgScale : 3 * elem.avgScale
-      ctx.lineCap = 'round'
-      ctx.stroke()
+      for (let i = 0; i < points.length - 1; i++) {
+        segments.push({
+          start: points[i],
+          end: points[i + 1],
+          avgZ: (points[i].z + points[i + 1].z) / 2
+        })
+      }
       
-      if (isSelected) {
-        ctx.beginPath()
-        ctx.moveTo(elem.x1, elem.y1)
-        ctx.lineTo(elem.x2, elem.y2)
-        ctx.strokeStyle = elem.color
-        ctx.lineWidth = 2 * elem.avgScale
-        ctx.stroke()
+      segments.sort((a, b) => a.avgZ - b.avgZ)
+      
+      for (const segment of segments) {
+        if (segment.avgZ < 0) {
+          drawBackboneSegment(segment, chain)
+        }
+      }
+    }
+    
+    for (const elem of rungElements) {
+      if (elem.avgZ < 0) {
+        drawRung(elem)
+      }
+    }
+    
+    for (const elem of rungElements) {
+      if (elem.avgZ >= 0) {
+        drawRung(elem)
       }
     }
     
     for (let chain = 0; chain < 2; chain++) {
       const points = backbonePoints[chain]
-      if (points.length < 2) continue
-      
-      const midIndex = Math.floor(points.length / 2)
-      let frontSegment = []
-      let backSegment = []
+      const segments = []
       
       for (let i = 0; i < points.length - 1; i++) {
-        const segment = {
+        segments.push({
           start: points[i],
           end: points[i + 1],
           avgZ: (points[i].z + points[i + 1].z) / 2
-        }
-        if (segment.avgZ > 0) {
-          frontSegment.push(segment)
-        } else {
-          backSegment.push(segment)
-        }
+        })
       }
       
-      frontSegment.sort((a, b) => a.avgZ - b.avgZ)
+      segments.sort((a, b) => a.avgZ - b.avgZ)
       
-      for (const segment of backSegment) {
-        drawBackboneSegment(segment, chain)
-      }
-      
-      for (const segment of frontSegment) {
-        drawBackboneSegment(segment, chain)
+      for (const segment of segments) {
+        if (segment.avgZ >= 0) {
+          drawBackboneSegment(segment, chain)
+        }
       }
     }
     
     for (let chain = 0; chain < 2; chain++) {
-      for (const point of backbonePoints[chain]) {
-        const bp = basePairs[point.originalIndex]
+      for (const bp of basePairs) {
+        const sampleIndex = bp.index * backboneSamplesPerRung
+        const point = backbonePoints[chain][sampleIndex]
         const isSelected = selectedBasePair && selectedBasePair.id === bp.id
         
         ctx.beginPath()
-        ctx.arc(point.x, point.y, 4 * point.scale, 0, Math.PI * 2)
+        ctx.arc(point.x, point.y, 5 * point.scale, 0, Math.PI * 2)
         ctx.fillStyle = isSelected ? '#ffffff' : (chain === 0 ? colors.backboneLeft : colors.backboneRight)
         ctx.fill()
         
-        if (isSelected && point.scale > 0.6) {
-          ctx.fillStyle = '#000'
-          ctx.font = `${Math.max(8, 10 * point.scale)}px Arial`
-          ctx.textAlign = 'center'
-          ctx.textBaseline = 'middle'
-          const baseLabel = bp.type === 'AT' 
-            ? (chain === 0 ? 'A' : 'T') 
-            : (chain === 0 ? 'C' : 'G')
-          ctx.fillText(baseLabel, point.x, point.y)
-        }
+        ctx.strokeStyle = isSelected ? (chain === 0 ? colors.backboneLeft : colors.backboneRight) : 'rgba(0,0,0,0.3)'
+        ctx.lineWidth = 1.5 * point.scale
+        ctx.stroke()
       }
     }
     
     if (selectedBasePair) {
-      const leftPoint = backbonePoints[0][selectedBasePair.index]
-      const rightPoint = backbonePoints[1][selectedBasePair.index]
+      const sampleIndex = selectedBasePair.index * backboneSamplesPerRung
+      const leftPoint = backbonePoints[0][sampleIndex]
+      const rightPoint = backbonePoints[1][sampleIndex]
       
       const midX = (leftPoint.x + rightPoint.x) / 2
       const midY = Math.min(leftPoint.y, rightPoint.y) - 35
@@ -289,20 +293,52 @@
 
   function drawBackboneSegment(segment, chain) {
     const { start, end } = segment
+    const midScale = (start.scale + end.scale) / 2
     
     ctx.beginPath()
     ctx.moveTo(start.x, start.y)
-    
-    const midX = (start.x + end.x) / 2
-    const midY = (start.y + end.y) / 2
-    const midScale = (start.scale + end.scale) / 2
-    
     ctx.lineTo(end.x, end.y)
-    
     ctx.strokeStyle = chain === 0 ? colors.backboneLeft : colors.backboneRight
-    ctx.lineWidth = 5 * midScale
+    ctx.lineWidth = 6 * midScale
     ctx.lineCap = 'round'
     ctx.stroke()
+  }
+
+  function drawRung(elem) {
+    const isSelected = selectedBasePair && selectedBasePair.id === elem.basePair.id
+    
+    ctx.beginPath()
+    ctx.moveTo(elem.x1, elem.y1)
+    ctx.lineTo(elem.x2, elem.y2)
+    ctx.strokeStyle = isSelected ? '#ffffff' : elem.color
+    ctx.lineWidth = isSelected ? 7 * elem.avgScale : 4 * elem.avgScale
+    ctx.lineCap = 'round'
+    ctx.stroke()
+    
+    if (isSelected) {
+      ctx.beginPath()
+      ctx.moveTo(elem.x1, elem.y1)
+      ctx.lineTo(elem.x2, elem.y2)
+      ctx.strokeStyle = elem.color
+      ctx.lineWidth = 3 * elem.avgScale
+      ctx.stroke()
+    }
+    
+    if (elem.avgScale > 0.55) {
+      const midX = (elem.x1 + elem.x2) / 2
+      const midY = (elem.y1 + elem.y2) / 2
+      const label = elem.basePair.type === 'AT' ? 'A-T' : 'C-G'
+      
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.7)'
+      const labelWidth = ctx.measureText(label).width + 8
+      ctx.fillRect(midX - labelWidth / 2, midY - 9, labelWidth, 18)
+      
+      ctx.fillStyle = isSelected ? '#000' : elem.color
+      ctx.font = `bold ${Math.max(9, 12 * elem.avgScale)}px Arial`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(label, midX, midY)
+    }
   }
 
   function animate() {
@@ -339,7 +375,7 @@
       const proj2 = project(rotPos2, centerX, centerY)
       
       const dist = pointToLineDistance(clickX, clickY, proj1.x, proj1.y, proj2.x, proj2.y)
-      const clickThreshold = 20 * Math.max(proj1.scale, proj2.scale)
+      const clickThreshold = 25 * Math.max(proj1.scale, proj2.scale)
       
       if (dist < clickThreshold) {
         const avgZ = (proj1.z + proj2.z) / 2
