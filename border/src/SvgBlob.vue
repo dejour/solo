@@ -12,29 +12,31 @@
         <!-- Blob 裁剪路径 - 不规则有机形状 -->
         <clipPath id="blobClip">
           <path
-            :d="blobPath"
+            :d="isHovered ? blobPathHover : blobPath"
             class="blob-path"
           />
         </clipPath>
 
-        <!-- 上半部分文字路径（顺时针，从左中到右中，沿顶部外凸） -->
+        <!-- 文字环绕路径 - 与 Blob 路径形状完全相同，只是缩放不同 -->
+        <!-- 正常状态：在 blob 外侧，比 blob 稍大 -->
         <path
-          :d="textPathTop"
-          id="textPathTop"
+          :d="textPathNormal"
+          id="textPathNormal"
           fill="none"
+          stroke="none"
         />
 
-        <!-- 下半部分文字路径（逆时针，从右中到左中，沿底部外凸） -->
-        <!-- 注意：这个路径是逆时针的，所以文字会在路径"上方"（外侧）正立显示 -->
+        <!-- 悬停状态：在 blob 内侧，比 blob 稍小 -->
         <path
-          :d="textPathBottom"
-          id="textPathBottom"
+          :d="textPathHover"
+          id="textPathHover"
           fill="none"
+          stroke="none"
         />
 
         <!-- 渐变发光效果 -->
         <radialGradient id="blobGlow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" style="stop-color:rgba(255,180,130,0.4)" />
+          <stop offset="0%" style="stop-color:rgba(255,180,130,0.5)" />
           <stop offset="60%" style="stop-color:rgba(255,150,100,0.2)" />
           <stop offset="100%" style="stop-color:rgba(255,120,80,0)" />
         </radialGradient>
@@ -65,12 +67,15 @@
         />
       </g>
 
-      <!-- 环绕文字 - 上半部分 -->
-      <g class="text-group" :class="{ 'text-group-hover': isHovered }">
+      <!-- 环绕文字 - 正常状态（外侧） -->
+      <g 
+        class="text-group text-group-normal" 
+        :class="{ 'text-group-hidden': isHovered }"
+      >
         <text class="circling-text">
           <textPath
-            href="#textPathTop"
-            :startOffset="scrollOffsetTop"
+            href="#textPathNormal"
+            :startOffset="scrollOffset"
             method="align"
           >
             {{ repeatedText }}
@@ -78,25 +83,21 @@
         </text>
       </g>
 
-      <!-- 环绕文字 - 下半部分 -->
-      <g class="text-group" :class="{ 'text-group-hover': isHovered }">
-        <text class="circling-text">
+      <!-- 环绕文字 - 悬停状态（内侧，与图片重叠） -->
+      <g 
+        class="text-group text-group-hover-state" 
+        :class="{ 'text-group-visible': isHovered }"
+      >
+        <text class="circling-text circling-text-hover">
           <textPath
-            href="#textPathBottom"
-            :startOffset="scrollOffsetBottom"
+            href="#textPathHover"
+            :startOffset="scrollOffset"
             method="align"
           >
             {{ repeatedText }}
           </textPath>
         </text>
       </g>
-
-      <!-- 悬停时的半透明覆盖层 -->
-      <path
-        :d="blobPath"
-        class="overlay-path"
-        :class="{ 'overlay-path-active': isHovered }"
-      />
     </svg>
   </div>
 </template>
@@ -105,54 +106,85 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 
 const isHovered = ref(false)
-const scrollOffsetTop = ref('0%')
-const scrollOffsetBottom = ref('0%')
+const scrollOffset = ref('0%')
 
 // 图片 URL
 const imageUrl = ref('https://images.unsplash.com/photo-1518791841217-8f162f1e1131?w=800&h=800&fit=crop')
 
 // 重复的短文案
 const baseText = 'CREATIVE DESIGN • '
-const repeatedText = baseText.repeat(12)
+const repeatedText = baseText.repeat(20)
 
-// 不规则 Blob 路径 - 使用更复杂的贝塞尔曲线创建有机形状
+// 中心点
+const centerX = 300
+const centerY = 300
+
+// 核心 Blob 路径参数 - 使用更不规则的有机形状
+// 所有路径都基于这个基础形状缩放
+
+// 基础 Blob 路径（正常状态）
+// 使用更复杂的贝塞尔曲线，有多个不规则的凸起和凹陷
 const blobPath = ref(
-  'M300,70 ' +
-  'C400,40 480,80 520,150 ' +
-  'C550,200 540,260 510,300 ' +
-  'C480,340 460,400 400,460 ' +
-  'C340,520 280,530 220,500 ' +
-  'C160,470 80,420 60,360 ' +
-  'C40,300 50,240 90,200 ' +
-  'C130,160 200,100 300,70 Z'
+  'M300,90 ' +           // 顶部 - 略微偏右的凸起
+  'C385,65 455,95 495,160 ' +  // 右上 - 较大凸起
+  'C535,225 545,295 515,345 ' +  // 右侧 - 平缓凹陷
+  'C485,395 465,435 420,475 ' +  // 右下 - 凹陷
+  'C375,515 325,530 300,525 ' +  // 底部 - 略微偏左的凸起
+  'C250,535 200,510 160,470 ' +  // 左下 - 凸起
+  'C120,430 85,380 70,325 ' +    // 左侧 - 凹陷
+  'C55,270 65,215 95,170 ' +    // 左上 - 凸起
+  'C125,125 175,95 235,80 ' +   // 顶部左侧
+  'C275,70 290,75 300,90 Z'      // 闭合
 )
 
-// 上半部分文字路径（顺时针，从左中到右中，沿顶部外凸）
-// 路径方向：从左(60,300) → 左上 → 顶部 → 右上 → 右(540,300)
-// 顺时针方向，文字在路径"左侧"（外侧）正立显示
-const textPathTop = ref(
-  'M60,300 ' +
-  'C40,220 60,140 120,100 ' +
-  'C180,60 240,40 300,40 ' +
-  'C360,40 420,60 480,100 ' +
-  'C540,140 560,220 540,300'
+// 悬停时的 Blob 路径 - 比正常状态稍微放大一点
+const blobPathHover = ref(
+  'M300,75 ' +           
+  'C395,45 470,80 515,150 ' +  
+  'C560,220 570,295 535,350 ' +  
+  'C500,405 475,450 425,495 ' +  
+  'C375,540 320,555 300,545 ' +  
+  'C245,560 190,530 145,485 ' +  
+  'C100,440 70,385 55,325 ' +    
+  'C40,265 55,205 90,155 ' +    
+  'C125,105 185,70 250,55 ' +   
+  'C285,45 295,60 300,75 Z'      
 )
 
-// 下半部分文字路径（逆时针，从右中到左中，沿底部外凸）
-// 路径方向：从右(540,300) → 右下 → 底部 → 左下 → 左(60,300)
-// 逆时针方向，文字在路径"左侧"（外侧）正立显示
-const textPathBottom = ref(
-  'M540,300 ' +
-  'C560,380 540,460 480,500 ' +
-  'C420,540 360,560 300,560 ' +
-  'C240,560 180,540 120,500 ' +
-  'C60,460 40,380 60,300'
+// 文字路径（正常状态）- 与 Blob 形状完全相同，但比 blobPath 稍大
+// 这样文字会紧贴 blob 外侧
+const textPathNormal = ref(
+  'M300,65 ' +           
+  'C400,30 485,70 530,145 ' +  
+  'C575,220 585,300 550,360 ' +  
+  'C515,420 485,470 430,520 ' +  
+  'C375,570 310,590 300,580 ' +  
+  'C235,600 165,560 110,505 ' +  
+  'C55,450 20,380 10,315 ' +    
+  'C0,250 25,180 70,125 ' +    
+  'C115,70 190,30 265,15 ' +   
+  'C305,5 295,45 300,65 Z'      
+)
+
+// 文字路径（悬停状态）- 与 Blob 形状完全相同，但比 blobPathHover 稍小
+// 这样文字会紧贴 blob 内侧，与图片重叠
+const textPathHover = ref(
+  'M300,110 ' +           
+  'C370,90 435,115 465,170 ' +  
+  'C495,225 500,285 475,330 ' +  
+  'C450,375 435,410 400,440 ' +  
+  'C365,470 325,485 300,480 ' +  
+  'C260,490 220,475 190,445 ' +  
+  'C160,415 140,375 130,335 ' +    
+  'C120,295 130,255 155,220 ' +    
+  'C180,185 220,160 265,150 ' +   
+  'C290,145 295,100 300,110 Z'      
 )
 
 // 动画循环
 let animationId = null
 let lastTime = 0
-const scrollSpeed = 0.035 // 滚动速度
+const scrollSpeed = 0.03 // 滚动速度
 
 const animate = (currentTime) => {
   if (lastTime === 0) {
@@ -162,20 +194,12 @@ const animate = (currentTime) => {
   const deltaTime = currentTime - lastTime
   lastTime = currentTime
 
-  // 更新上半部分滚动偏移量
-  let offsetTop = parseFloat(scrollOffsetTop.value) + (deltaTime * scrollSpeed)
-  if (offsetTop >= 100) {
-    offsetTop -= 100
+  // 更新滚动偏移量
+  let offset = parseFloat(scrollOffset.value) + (deltaTime * scrollSpeed)
+  if (offset >= 100) {
+    offset -= 100
   }
-  scrollOffsetTop.value = offsetTop + '%'
-
-  // 更新下半部分滚动偏移量
-  // 下半部分路径方向是逆时针（从右到左），所以滚动方向应该与上半部分相同
-  let offsetBottom = parseFloat(scrollOffsetBottom.value) + (deltaTime * scrollSpeed)
-  if (offsetBottom >= 100) {
-    offsetBottom -= 100
-  }
-  scrollOffsetBottom.value = offsetBottom + '%'
+  scrollOffset.value = offset + '%'
   
   animationId = requestAnimationFrame(animate)
 }
@@ -213,26 +237,26 @@ onUnmounted(() => {
   width: 520px;
   height: 520px;
   cursor: pointer;
-  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
-  filter: drop-shadow(0 10px 30px rgba(139, 69, 19, 0.15));
+  transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+  filter: drop-shadow(0 8px 25px rgba(139, 69, 19, 0.12));
 }
 
 .blob-svg.blob-hover {
-  transform: scale(1.08);
-  filter: drop-shadow(0 20px 50px rgba(139, 69, 19, 0.25));
+  transform: scale(1.02);
+  filter: drop-shadow(0 15px 40px rgba(139, 69, 19, 0.2));
 }
 
 .blob-path {
-  transition: all 0.5s ease;
+  transition: d 0.5s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .blob-image {
-  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
   transform-origin: center center;
 }
 
 .blob-image.blob-image-hover {
-  transform: scale(1.2);
+  transform: scale(1.08);
 }
 
 /* 发光效果 */
@@ -242,35 +266,48 @@ onUnmounted(() => {
 }
 
 .blob-glow-active {
-  opacity: 0.8;
+  opacity: 0.9;
 }
 
-/* 环绕文字样式 */
+/* 文字组 - 正常状态（外侧） */
+.text-group-normal {
+  opacity: 1;
+  transition: opacity 0.25s ease;
+}
+
+.text-group-normal.text-group-hidden {
+  opacity: 0;
+}
+
+/* 文字组 - 悬停状态（内侧） */
+.text-group-hover-state {
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.text-group-hover-state.text-group-visible {
+  opacity: 1;
+}
+
+/* 环绕文字样式 - 正常状态 */
 .circling-text {
   font-family: 'Helvetica Neue', Arial, sans-serif;
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 2px;
+  letter-spacing: 1.8px;
   text-transform: uppercase;
   fill: #8b4513;
-  transition: fill 0.4s ease, font-weight 0.4s ease;
+  transition: all 0.3s ease;
 }
 
-.text-group-hover .circling-text {
-  fill: #ffffff;
+/* 环绕文字样式 - 悬停状态（白色，有阴影） */
+.circling-text-hover {
+  font-size: 9.5px;
   font-weight: 700;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-}
-
-/* 悬停时的叠加层 */
-.overlay-path {
-  fill: rgba(0, 0, 0, 0);
-  transition: fill 0.4s ease;
-  pointer-events: none;
-}
-
-.overlay-path-active {
-  fill: rgba(0, 0, 0, 0.35);
+  letter-spacing: 1.5px;
+  fill: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6),
+               0 0 12px rgba(0, 0, 0, 0.4);
 }
 
 /* 响应式 */
@@ -281,8 +318,13 @@ onUnmounted(() => {
   }
   
   .circling-text {
-    font-size: 9px;
-    letter-spacing: 1.5px;
+    font-size: 7.5px;
+    letter-spacing: 1.2px;
+  }
+  
+  .circling-text-hover {
+    font-size: 7px;
+    letter-spacing: 1px;
   }
 }
 </style>
