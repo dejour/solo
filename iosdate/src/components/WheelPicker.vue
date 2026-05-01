@@ -28,7 +28,7 @@ const halfVisible = computed(() => Math.floor(props.visibleCount / 2))
 
 const paddedOptions = computed(() => {
   const padding: (number | null)[] = []
-  for (let i = 0; i < halfVisible.value; i++) {
+  for (let i = 0; i < halfVisible.value + 3; i++) {
     padding.push(null)
   }
   return [...padding, ...props.options, ...padding]
@@ -80,24 +80,48 @@ const animateToScroll = (targetScroll: number) => {
 
 const getItemStyle = (index: number) => {
   const scrollIndex = scrollTop.value / itemHeight
-  const itemOffset = index - halfVisible.value
+  const itemOffset = index - (halfVisible.value + 3)
   const offset = itemOffset - scrollIndex
   const absOffset = Math.abs(offset)
   
-  const maxAngle = 45
+  if (absOffset > halfVisible.value + 2.5) {
+    return {
+      transform: 'translateY(0px) scale(0.5)',
+      opacity: 0,
+      zIndex: 0
+    }
+  }
+  
+  if (absOffset < 0.01) {
+    return {
+      transform: 'translateY(0px) scale(1)',
+      opacity: 1,
+      zIndex: 1000
+    }
+  }
+  
+  const normalizedOffset = absOffset / halfVisible.value
+  
+  const maxAngle = 80
   const angle = offset * (maxAngle / halfVisible.value)
+  const angleRad = (angle * Math.PI) / 180
   
-  const radius = 150
-  const z = radius * Math.cos((angle * Math.PI) / 180) - radius
-  const translateY = offset * itemHeight * 0.85
+  const radius = 180
+  const y = radius * Math.sin(angleRad)
+  const z = radius * Math.cos(angleRad) - radius
   
-  const scale = Math.max(0.75, 1 - absOffset * 0.15)
-  const opacity = Math.max(0.1, 1 - absOffset * 0.25)
+  const scale = Math.max(0.6, 1 - normalizedOffset * 0.32)
+  
+  let opacity = 1
+  if (normalizedOffset > 0.45) {
+    opacity = 1 - (normalizedOffset - 0.45) / 0.55
+  }
+  opacity = Math.max(0, opacity)
   
   const zIndex = Math.floor(1000 - absOffset * 100)
   
   return {
-    transform: `translateY(${translateY}px) rotateX(${-angle}deg) translateZ(${z}px) scale(${scale})`,
+    transform: `translateY(${y}px) rotateX(${-angle}deg) translateZ(${z}px) scale(${scale})`,
     opacity,
     zIndex
   }
@@ -250,10 +274,10 @@ onUnmounted(() => {
 <style scoped>
 .wheel-container {
   position: relative;
-  height: calc(44px * 5);
+  height: calc(44px * 7);
   width: 100%;
   overflow: hidden;
-  perspective: 1200px;
+  perspective: 450px;
   perspective-origin: 50% 50%;
   cursor: grab;
   user-select: none;
@@ -283,13 +307,14 @@ onUnmounted(() => {
   justify-content: center;
   transform-origin: center center;
   will-change: transform, opacity;
+  backface-visibility: hidden;
 }
 
 .wheel-text {
-  font-size: 20px;
+  font-size: 21px;
   font-weight: 400;
   color: #1d1d1f;
-  transition: color 0.15s ease, font-weight 0.15s ease;
+  transition: color 0.1s ease, font-weight 0.1s ease;
 }
 
 .wheel-text-selected {
