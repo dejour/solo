@@ -24,6 +24,7 @@
           :d="textPathD"
           fill="none"
           stroke="none"
+          :transform="textPathTransform"
         />
       </defs>
 
@@ -88,12 +89,19 @@ import { computed, ref } from 'vue'
 
 const isHovered = ref(false)
 
-const baseBlobPath = "M220,60 C360,30 510,70 540,200 C570,330 510,430 420,480 C330,530 220,560 140,520 C60,480 20,380 40,280 C60,180 130,80 220,60 Z"
-
-const textBlobPath = "M220,10 C380,0 545,25 585,165 C625,305 560,415 460,475 C360,535 240,570 150,525 C60,480 10,375 35,265 C60,155 140,15 220,10 Z"
+const baseBlobPath = "M160,70 C300,30 480,60 520,180 C560,300 540,400 460,460 C380,520 280,550 180,530 C80,510 30,430 50,330 C70,230 130,100 160,70 Z"
 
 const clipPathD = computed(() => baseBlobPath)
-const textPathD = computed(() => textBlobPath)
+const textPathD = computed(() => baseBlobPath)
+
+const textPathTransform = computed(() => {
+  const centerX = 300
+  const centerY = 300
+  const scale = 1.12
+  const translateX = centerX * (1 - scale)
+  const translateY = centerY * (1 - scale)
+  return `translate(${translateX}, ${translateY}) scale(${scale})`
+})
 </script>
 
 <style scoped>
