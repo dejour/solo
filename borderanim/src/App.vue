@@ -97,7 +97,7 @@ const textPathD = computed(() => baseBlobPath)
 const textPathTransform = computed(() => {
   const centerX = 300
   const centerY = 300
-  const scale = 1.12
+  const scale = 1.02
   const translateX = centerX * (1 - scale)
   const translateY = centerY * (1 - scale)
   return `translate(${translateX}, ${translateY}) scale(${scale})`
