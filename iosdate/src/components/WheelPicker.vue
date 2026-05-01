@@ -8,7 +8,7 @@ interface WheelPickerProps {
 }
 
 const props = withDefaults(defineProps<WheelPickerProps>(), {
-  visibleCount: 7
+  visibleCount: 11
 })
 
 const emit = defineEmits<{
@@ -16,7 +16,7 @@ const emit = defineEmits<{
 }>()
 
 const scrollTop = ref(0)
-const itemHeight = 44
+const itemHeight = 36
 
 const isDragging = ref(false)
 const lastTouchY = ref(0)
@@ -78,52 +78,62 @@ const animateToScroll = (targetScroll: number) => {
   animationFrameId.value = requestAnimationFrame(animate)
 }
 
-const getItemStyle = (index: number) => {
-  const scrollIndex = scrollTop.value / itemHeight
-  const itemOffset = index - (halfVisible.value + 3)
-  const offset = itemOffset - scrollIndex
+const calculateItemTransform = (offset: number) => {
   const absOffset = Math.abs(offset)
   
-  if (absOffset > halfVisible.value + 2.5) {
+  if (absOffset > halfVisible.value + 2) {
     return {
-      transform: 'translateY(0px) scale(0.5)',
+      y: 0,
+      z: -500,
+      rotateX: 0,
+      scale: 0.5,
       opacity: 0,
       zIndex: 0
     }
   }
   
-  if (absOffset < 0.01) {
-    return {
-      transform: 'translateY(0px) scale(1)',
-      opacity: 1,
-      zIndex: 1000
-    }
-  }
+  const cylinderRadius = 220
   
-  const normalizedOffset = absOffset / halfVisible.value
-  
-  const maxAngle = 80
+  const maxAngle = 78
   const angle = offset * (maxAngle / halfVisible.value)
   const angleRad = (angle * Math.PI) / 180
   
-  const radius = 180
-  const y = radius * Math.sin(angleRad)
-  const z = radius * Math.cos(angleRad) - radius
+  const y = cylinderRadius * Math.sin(angleRad)
+  const z = cylinderRadius * Math.cos(angleRad) - cylinderRadius
   
-  const scale = Math.max(0.6, 1 - normalizedOffset * 0.32)
+  const normalizedOffset = absOffset / halfVisible.value
+  
+  const scale = Math.max(0.68, 1 - normalizedOffset * 0.28)
   
   let opacity = 1
-  if (normalizedOffset > 0.45) {
-    opacity = 1 - (normalizedOffset - 0.45) / 0.55
+  if (normalizedOffset > 0.5) {
+    opacity = 1 - (normalizedOffset - 0.5) / 0.5
   }
-  opacity = Math.max(0, opacity)
+  opacity = Math.max(0.05, opacity)
   
-  const zIndex = Math.floor(1000 - absOffset * 100)
+  const zIndex = Math.floor(1000 - absOffset * 80)
   
   return {
-    transform: `translateY(${y}px) rotateX(${-angle}deg) translateZ(${z}px) scale(${scale})`,
+    y,
+    z,
+    rotateX: -angle,
+    scale,
     opacity,
     zIndex
+  }
+}
+
+const getTransformStyle = (index: number) => {
+  const scrollIndex = scrollTop.value / itemHeight
+  const itemOffset = index - (halfVisible.value + 3)
+  const offset = itemOffset - scrollIndex
+  
+  const transform = calculateItemTransform(offset)
+  
+  return {
+    transform: `translateY(${transform.y}px) rotateX(${transform.rotateX}deg) translateZ(${transform.z}px) scale(${transform.scale})`,
+    opacity: transform.opacity,
+    zIndex: transform.zIndex
   }
 }
 
@@ -246,12 +256,12 @@ onUnmounted(() => {
     @mouseup="onTouchEnd"
     @mouseleave="onTouchEnd"
   >
-    <div class="wheel-wrapper">
+    <div class="wheel-scene">
       <div 
         v-for="(option, index) in paddedOptions" 
         :key="index"
         class="wheel-item"
-        :style="getItemStyle(index)"
+        :style="getTransformStyle(index)"
       >
         <span 
           class="wheel-text"
@@ -264,9 +274,14 @@ onUnmounted(() => {
       </div>
     </div>
     
-    <div class="selection-indicator">
-      <div class="selection-line top"></div>
-      <div class="selection-line bottom"></div>
+    <div class="selection-frame">
+      <div class="frame-border top"></div>
+      <div class="frame-border bottom"></div>
+    </div>
+    
+    <div class="gradient-mask">
+      <div class="mask-top"></div>
+      <div class="mask-bottom"></div>
     </div>
   </div>
 </template>
@@ -274,10 +289,10 @@ onUnmounted(() => {
 <style scoped>
 .wheel-container {
   position: relative;
-  height: calc(44px * 7);
+  height: 396px;
   width: 100%;
   overflow: hidden;
-  perspective: 450px;
+  perspective: 420px;
   perspective-origin: 50% 50%;
   cursor: grab;
   user-select: none;
@@ -288,7 +303,7 @@ onUnmounted(() => {
   cursor: grabbing;
 }
 
-.wheel-wrapper {
+.wheel-scene {
   position: absolute;
   width: 100%;
   height: 100%;
@@ -301,7 +316,7 @@ onUnmounted(() => {
 .wheel-item {
   position: absolute;
   width: 100%;
-  height: 44px;
+  height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -311,7 +326,7 @@ onUnmounted(() => {
 }
 
 .wheel-text {
-  font-size: 21px;
+  font-size: 19px;
   font-weight: 400;
   color: #1d1d1f;
   transition: color 0.1s ease, font-weight 0.1s ease;
@@ -322,29 +337,64 @@ onUnmounted(() => {
   color: #007aff;
 }
 
-.selection-indicator {
+.selection-frame {
   position: absolute;
   top: 50%;
   left: 0;
   right: 0;
   transform: translateY(-50%);
-  height: 44px;
+  height: 36px;
   pointer-events: none;
+  background: rgba(0, 122, 255, 0.05);
 }
 
-.selection-line {
+.frame-border {
   position: absolute;
   left: 0;
   right: 0;
   height: 1px;
-  background: #d1d1d6;
+  background: #c7c7cc;
 }
 
-.selection-line.top {
+.frame-border.top {
   top: 0;
 }
 
-.selection-line.bottom {
+.frame-border.bottom {
   bottom: 0;
+}
+
+.gradient-mask {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.mask-top {
+  height: 35%;
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.97) 0%,
+    rgba(255, 255, 255, 0.88) 25%,
+    rgba(255, 255, 255, 0.55) 55%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+.mask-bottom {
+  height: 35%;
+  background: linear-gradient(
+    to top,
+    rgba(255, 255, 255, 0.97) 0%,
+    rgba(255, 255, 255, 0.88) 25%,
+    rgba(255, 255, 255, 0.55) 55%,
+    rgba(255, 255, 255, 0) 100%
+  );
 }
 </style>
