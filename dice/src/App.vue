@@ -8,16 +8,15 @@
           v-model="diceCount" 
           class="dice-select" 
           @click.stop
-          @change="onDiceCountChange"
         >
           <option v-for="num in 6" :key="num" :value="num">{{ num }}</option>
         </select>
       </div>
-      <p class="hint">{{ isRolling ? '正在投掷...' : '点击任意位置投掷骰子' }}</p>
+      <p class="hint">{{ isRolling ? '🎲 骰子正在翻滚...' : '点击任意位置投掷骰子' }}</p>
     </header>
 
     <!-- 结果显示区 -->
-    <div class="result-section">
+    <div class="result-section" :class="{ 'glow': isRolling }">
       <div class="total-display">
         <span class="total-label">总和</span>
         <span class="total-value">{{ total }}</span>
@@ -36,105 +35,48 @@
       </div>
     </div>
 
-    <!-- 骰子容器 -->
-    <div class="dice-wrapper">
-      <div class="dice-container-inner" :class="{ 'flex-wrap': diceCount > 3 }">
-        <Dice3D
-          v-for="(dice, index) in diceArray"
-          :key="index"
-          :value="diceValues[index] || 1"
-          :is-rolling="isRolling"
-          :rolling-value="rollingValues[index] || 1"
-        />
-      </div>
+    <!-- 3D 场景容器 -->
+    <div class="scene-wrapper">
+      <DicePhysicsScene
+        :diceCount="diceCount"
+        :isRolling="isRolling"
+        @rollComplete="onRollComplete"
+        @diceValuesUpdate="onDiceValuesUpdate"
+      />
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
-import Dice3D from './components/Dice3D.vue'
+import { ref, computed, watch } from 'vue'
+import DicePhysicsScene from './components/DicePhysicsScene.vue'
 
-// 骰子数量
-const diceCount = ref(1)
-// 骰子最终值数组
-const diceValues = ref([1])
-// 滚动时的临时值数组（用于快速变化的视觉效果）
-const rollingValues = ref([1])
-// 是否正在滚动
+const diceCount = ref(3)
+const diceValues = ref([])
 const isRolling = ref(false)
-// 滚动动画定时器
-let rollInterval = null
 
-// 计算总和
 const total = computed(() => {
   return diceValues.value.reduce((sum, val) => sum + val, 0)
 })
 
-// 骰子数组（用于v-for）
-const diceArray = computed(() => {
-  return new Array(diceCount.value).fill(null)
-})
-
-// 生成1-6的随机数
-const getRandomDiceValue = () => {
-  return Math.floor(Math.random() * 6) + 1
-}
-
-// 初始化骰子值
-const initDiceValues = () => {
-  diceValues.value = new Array(diceCount.value).fill(null).map(() => getRandomDiceValue())
-  rollingValues.value = [...diceValues.value]
-}
-
-// 投掷骰子
-const rollDice = async () => {
-  if (isRolling.value) return
-  
-  isRolling.value = true
-  
-  // 快速变化滚动值，产生视觉效果
-  rollInterval = setInterval(() => {
-    rollingValues.value = new Array(diceCount.value).fill(null).map(() => getRandomDiceValue())
-  }, 80)
-  
-  // 动画持续时间
-  await new Promise(resolve => setTimeout(resolve, 1500))
-  
-  // 停止滚动
-  clearInterval(rollInterval)
-  rollInterval = null
-  
-  // 设置最终值
-  diceValues.value = new Array(diceCount.value).fill(null).map(() => getRandomDiceValue())
-  rollingValues.value = [...diceValues.value]
-  
-  // 延迟一点后标记为停止，让过渡动画完成
-  setTimeout(() => {
-    isRolling.value = false
-  }, 100)
-}
-
-// 点击处理
 const handleClick = () => {
-  if (!isRolling.value) {
-    rollDice()
-  }
+  if (isRolling.value) return
+  isRolling.value = true
 }
 
-// 骰子数量变化时
-const onDiceCountChange = () => {
-  initDiceValues()
+const onRollComplete = (values) => {
+  diceValues.value = [...values]
+  isRolling.value = false
 }
 
-// 监听骰子数量变化
+const onDiceValuesUpdate = (values) => {
+  diceValues.value = [...values]
+}
+
 watch(diceCount, () => {
-  initDiceValues()
-})
-
-// 初始化
-onMounted(() => {
-  initDiceValues()
+  if (!isRolling.value) {
+    diceValues.value = []
+  }
 })
 </script>
 
@@ -144,17 +86,17 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 20px;
+  padding: 15px;
   cursor: pointer;
   user-select: none;
+  background: linear-gradient(180deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
 }
 
-/* 头部 */
 .header {
   width: 100%;
-  max-width: 800px;
+  max-width: 900px;
   text-align: center;
-  margin-bottom: 30px;
+  margin-bottom: 15px;
 }
 
 .controls {
@@ -162,119 +104,130 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   gap: 15px;
-  margin-bottom: 15px;
+  margin-bottom: 10px;
 }
 
 .control-label {
   font-size: 18px;
   font-weight: 600;
   color: #fff;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  letter-spacing: 1px;
 }
 
 .dice-select {
-  padding: 10px 20px;
+  padding: 12px 28px;
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 700;
   color: #333;
-  background: #fff;
+  background: linear-gradient(145deg, #ffffff, #f0f0f0);
   border: none;
-  border-radius: 10px;
+  border-radius: 12px;
   cursor: pointer;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+  box-shadow: 
+    0 4px 20px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
   outline: none;
   transition: all 0.3s ease;
 }
 
 .dice-select:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+  transform: translateY(-3px);
+  box-shadow: 
+    0 8px 30px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
 .hint {
-  font-size: 16px;
-  color: rgba(255, 255, 255, 0.9);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  font-size: 15px;
+  color: rgba(255, 255, 255, 0.8);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
-/* 结果显示区 */
 .result-section {
   text-align: center;
-  margin-bottom: 40px;
-  background: rgba(255, 255, 255, 0.15);
-  padding: 30px 50px;
+  margin-bottom: 20px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.05) 100%);
+  padding: 25px 50px;
   border-radius: 20px;
-  backdrop-filter: blur(10px);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 
+    0 8px 32px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  transition: all 0.3s ease;
+}
+
+.result-section.glow {
+  box-shadow: 
+    0 8px 32px rgba(0, 0, 0, 0.2),
+    0 0 40px rgba(102, 126, 234, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 .total-display {
-  margin-bottom: 15px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 15px;
 }
 
 .total-label {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.9);
-  margin-right: 15px;
+  text-transform: uppercase;
+  letter-spacing: 2px;
 }
 
 .total-value {
-  font-size: 64px;
-  font-weight: 800;
-  color: #fff;
-  text-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+  font-size: 72px;
+  font-weight: 900;
+  background: linear-gradient(135deg, #fff 0%, #a8edea 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  text-shadow: none;
   line-height: 1;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.3));
 }
 
 .expression-display {
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.95);
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
 .expression {
-  opacity: 0.7;
+  opacity: 0.6;
+  font-weight: 400;
 }
 
 .dice-value {
-  transition: color 0.1s ease;
+  transition: all 0.15s ease;
+  display: inline-block;
+  min-width: 1.5em;
 }
 
 .operator {
-  margin: 0 5px;
-  opacity: 0.8;
+  margin: 0 8px;
+  opacity: 0.7;
+  font-weight: 400;
 }
 
-/* 骰子容器 */
-.dice-wrapper {
+.scene-wrapper {
   flex: 1;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
   width: 100%;
-  max-width: 900px;
+  max-width: 1000px;
+  min-height: 450px;
 }
 
-.dice-container-inner {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 20px;
-  padding: 40px;
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 30px;
-  backdrop-filter: blur(5px);
-}
-
-.dice-container-inner.flex-wrap {
-  flex-wrap: wrap;
-  max-width: 450px;
-}
-
-/* 响应式 */
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   .app-container {
     padding: 10px;
   }
@@ -284,20 +237,19 @@ onMounted(() => {
   }
   
   .total-value {
-    font-size: 48px;
+    font-size: 56px;
   }
   
-  .expression-display {
+  .total-label {
     font-size: 18px;
   }
   
-  .dice-container-inner {
-    padding: 20px;
-    flex-wrap: wrap;
+  .expression-display {
+    font-size: 20px;
   }
   
-  .dice-container-inner.flex-wrap {
-    max-width: 100%;
+  .scene-wrapper {
+    min-height: 350px;
   }
 }
 </style>
