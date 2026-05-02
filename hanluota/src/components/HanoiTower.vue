@@ -1,497 +1,418 @@
 <template>
-  <div class="hanoi-container" ref="containerRef">
-    <div class="game-header">
-      <h1 class="title">汉诺塔</h1>
-      <div class="info">
-        <span class="moves">步数: {{ moveCount }}</span>
-        <button class="reset-btn" @click="resetGame">重新开始</button>
+  <div class="game-container">
+    <div class="header">
+      <h1>汉诺塔</h1>
+      <div class="controls">
+        <span class="steps">步数: {{ steps }}</span>
+        <button class="reset" @click="reset">重新开始</button>
       </div>
     </div>
 
-    <div class="game-area" ref="gameAreaRef" @mousemove="onMouseMove" @mouseup="onMouseUp" @mouseleave="onMouseUp">
-      <div class="base-plate"></div>
+    <div 
+      class="play-area" 
+      ref="playArea"
+      @mousemove="handleMove" 
+      @mouseup="handleUp" 
+      @mouseleave="handleUp"
+    >
+      <div class="base"></div>
       
-      <div class="pillars">
-        <div 
-          v-for="(pillar, index) in pillars" 
-          :key="index" 
-          class="pillar-wrapper"
-          :data-pillar-index="index"
-        >
+      <div class="all-pillars">
+        <div class="pillar-slot" ref="pillar0">
           <div class="pillar">
             <div class="pillar-top"></div>
-            <div class="pillar-body"></div>
-            <div class="pillar-base"></div>
+            <div class="pillar-mid"></div>
+            <div class="pillar-bottom"></div>
           </div>
-          
-          <div class="disks-stack">
+          <div class="disk-area">
             <div
-              v-for="(disk, diskIndex) in pillar.disks"
-              :key="disk.id"
+              v-for="(d, i) in pillars[0].disks"
+              :key="d.id"
               class="disk"
-              :class="{
-                'is-top': diskIndex === pillar.disks.length - 1,
-                'is-dragging': draggedDisk?.id === disk.id
+              :class="{ 
+                top: i === pillars[0].disks.length - 1 && !dragging,
+                hidden: draggedDisk?.id === d.id
               }"
-              :style="getDiskStyle(disk, diskIndex, index)"
-              :data-disk-id="disk.id"
-              :data-pillar-index="index"
-              @mousedown="onDiskMouseDown(disk, index, diskIndex, $event)"
+              :style="diskStyle(d, i)"
+              @mousedown="pickup(d, 0, i, $event)"
             >
-              <div class="disk-inner">
-                <div class="disk-top"></div>
-                <div class="disk-side"></div>
-                <div class="disk-edge"></div>
+              <div class="disk-body" :style="colorStyle(d.colorId)">
+                <div class="hole"></div>
+                <div class="shine"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pillar-slot" ref="pillar1">
+          <div class="pillar">
+            <div class="pillar-top"></div>
+            <div class="pillar-mid"></div>
+            <div class="pillar-bottom"></div>
+          </div>
+          <div class="disk-area">
+            <div
+              v-for="(d, i) in pillars[1].disks"
+              :key="d.id"
+              class="disk"
+              :class="{ 
+                top: i === pillars[1].disks.length - 1 && !dragging,
+                hidden: draggedDisk?.id === d.id
+              }"
+              :style="diskStyle(d, i)"
+              @mousedown="pickup(d, 1, i, $event)"
+            >
+              <div class="disk-body" :style="colorStyle(d.colorId)">
+                <div class="hole"></div>
+                <div class="shine"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pillar-slot" ref="pillar2">
+          <div class="pillar">
+            <div class="pillar-top"></div>
+            <div class="pillar-mid"></div>
+            <div class="pillar-bottom"></div>
+          </div>
+          <div class="disk-area">
+            <div
+              v-for="(d, i) in pillars[2].disks"
+              :key="d.id"
+              class="disk"
+              :class="{ 
+                top: i === pillars[2].disks.length - 1 && !dragging,
+                hidden: draggedDisk?.id === d.id
+              }"
+              :style="diskStyle(d, i)"
+              @mousedown="pickup(d, 2, i, $event)"
+            >
+              <div class="disk-body" :style="colorStyle(d.colorId)">
+                <div class="hole"></div>
+                <div class="shine"></div>
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      <div 
+        v-if="draggedDisk" 
+        class="floating"
+        :style="floatStyle"
+      >
+        <div class="disk-body" :style="colorStyle(draggedDisk.colorId)">
+          <div class="hole"></div>
+          <div class="shine"></div>
+        </div>
+      </div>
     </div>
 
-    <div v-if="isComplete" class="complete-overlay">
-      <div class="complete-modal">
-        <h2 class="complete-title">恭喜完成！</h2>
-        <p class="complete-message">你用了 {{ moveCount }} 步完成了汉诺塔！</p>
-        <button class="complete-btn" @click="resetGame">再玩一次</button>
+    <div v-if="won" class="win-screen">
+      <div class="win-box">
+        <h2>恭喜完成！</h2>
+        <p>你用了 {{ steps }} 步完成了汉诺塔！</p>
+        <button class="play-again" @click="reset">再玩一次</button>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 
-const containerRef = ref(null)
-const gameAreaRef = ref(null)
+const playArea = ref(null)
+const pillar0 = ref(null)
+const pillar1 = ref(null)
+const pillar2 = ref(null)
 
-const DISK_COUNT = 5
-const DISK_THICKNESS = 30
-const MIN_DISK_WIDTH = 60
-const MAX_DISK_WIDTH = 200
-const PILLAR_HEIGHT = 250
-const GRAVITY = 0.5
-const BOUNCE_DAMPING = 0.6
-const FRICTION = 0.92
-const LIFT_HEIGHT = 80
+const TOTAL = 5
+const DISK_H = 28
+const MIN_W = 70
+const MAX_W = 210
+const GRAVITY = 0.6
+const BOUNCE = 0.5
+const LIFT = 50
 
-const moveCount = ref(0)
-const isComplete = ref(false)
+const steps = ref(0)
+const won = ref(false)
+const dragging = ref(false)
 
 const pillars = reactive([
-  { index: 0, disks: [] },
-  { index: 1, disks: [] },
-  { index: 2, disks: [] }
+  { disks: [] },
+  { disks: [] },
+  { disks: [] }
 ])
 
 const draggedDisk = ref(null)
 const dragState = reactive({
-  isDragging: false,
-  disk: null,
-  fromPillarIndex: -1,
-  startX: 0,
-  startY: 0,
-  diskStartX: 0,
-  diskStartY: 0,
-  velocityX: 0,
-  velocityY: 0,
-  lastMouseX: 0,
-  lastMouseY: 0,
+  fromPillar: -1,
+  offsetX: 0,
+  offsetY: 0,
+  x: 0,
+  y: 0,
+  velX: 0,
+  velY: 0,
+  lastX: 0,
+  lastY: 0,
   tiltX: 0,
-  tiltY: 0,
-  tiltVelocityX: 0,
-  tiltVelocityY: 0,
-  floatingY: 0
+  tiltY: 0
 })
 
-const diskPositions = reactive(new Map())
-const diskAnimations = reactive(new Map())
+const colors = {
+  1: { c1: '#e74c3c', c2: '#c0392b', c3: '#ff6b6b' },
+  2: { c1: '#e67e22', c2: '#d35400', c3: '#f39c12' },
+  3: { c1: '#f1c40f', c2: '#f39c12', c3: '#f7dc6f' },
+  4: { c1: '#2ecc71', c2: '#27ae60', c3: '#58d68d' },
+  5: { c1: '#3498db', c2: '#2980b9', c3: '#5dade2' }
+}
 
-const diskColors = [
-  '#e74c3c',
-  '#e67e22',
-  '#f1c40f',
-  '#2ecc71',
-  '#3498db',
-  '#9b59b6',
-  '#1abc9c'
-]
+const floatStyle = computed(() => {
+  if (!draggedDisk.value) return {}
+  return {
+    width: draggedDisk.value.width + 'px',
+    height: DISK_H + 'px',
+    left: (dragState.x - dragState.offsetX) + 'px',
+    top: (dragState.y - dragState.offsetY - LIFT) + 'px',
+    transform: `rotateX(${dragState.tiltY}deg) rotateY(${dragState.tiltX}deg)`
+  }
+})
 
-function initGame() {
+function init() {
   pillars[0].disks = []
   pillars[1].disks = []
   pillars[2].disks = []
-  moveCount.value = 0
-  isComplete.value = false
-  diskPositions.clear()
-  diskAnimations.clear()
+  steps.value = 0
+  won.value = false
+  draggedDisk.value = null
+  dragging.value = false
 
-  for (let i = DISK_COUNT; i >= 1; i--) {
-    const disk = {
+  for (let i = TOTAL; i >= 1; i--) {
+    const w = MIN_W + (MAX_W - MIN_W) * (TOTAL - i) / (TOTAL - 1)
+    pillars[0].disks.push({
       id: i,
       size: i,
-      width: MIN_DISK_WIDTH + (MAX_DISK_WIDTH - MIN_DISK_WIDTH) * (DISK_COUNT - i) / (DISK_COUNT - 1),
-      color: diskColors[i - 1] || `hsl(${i * 40}, 70%, 50%)`,
-      x: 0,
-      y: 0,
-      targetX: 0,
-      targetY: 0,
-      isFloating: false
-    }
-    pillars[0].disks.push(disk)
-    diskPositions.set(disk.id, { x: 0, y: 0, tiltX: 0, tiltY: 0, opacity: 1 })
+      width: w,
+      colorId: i
+    })
   }
 }
 
-function getDiskStyle(disk, diskIndex, pillarIndex) {
-  const pos = diskPositions.get(disk.id) || { x: 0, y: 0, tiltX: 0, tiltY: 0, opacity: 1 }
-  const isDragging = draggedDisk?.id === disk.id
-  
-  const baseY = -(diskIndex * DISK_THICKNESS)
-  
-  let transform = `translateX(${pos.x}px) translateY(${pos.y + baseY}px)`
-  let zIndex = diskIndex + 1
-  let filter = ''
-  let cursor = 'default'
-  let opacity = pos.opacity
-
-  if (isDragging) {
-    transform = `translateX(${dragState.diskStartX + pos.x}px) translateY(${dragState.diskStartY + pos.y}px) rotateX(${pos.tiltY}deg) rotateY(${pos.tiltX}deg)`
-    zIndex = 1000
-    filter = 'drop-shadow(0 20px 30px rgba(0,0,0,0.5))'
-    cursor = 'grabbing'
-    opacity = 1
-  } else if (diskIndex === pillars[pillarIndex].disks.length - 1 && !dragState.isDragging) {
-    cursor = 'grab'
-  }
-
+function diskStyle(disk, index) {
   return {
-    width: `${disk.width}px`,
-    height: `${DISK_THICKNESS}px`,
-    '--disk-color': disk.color,
-    '--disk-color-dark': darkenColor(disk.color, 20),
-    '--disk-color-light': lightenColor(disk.color, 15),
-    transform,
-    zIndex,
-    filter,
-    cursor,
-    opacity
+    width: disk.width + 'px',
+    height: DISK_H + 'px',
+    bottom: (index * DISK_H) + 'px'
   }
 }
 
-function darkenColor(color, percent) {
-  const num = parseInt(color.replace('#', ''), 16)
-  const amt = Math.round(2.55 * percent)
-  const R = Math.max((num >> 16) - amt, 0)
-  const G = Math.max(((num >> 8) & 0x00FF) - amt, 0)
-  const B = Math.max((num & 0x0000FF) - amt, 0)
-  return `rgb(${R}, ${G}, ${B})`
+function colorStyle(id) {
+  const c = colors[id]
+  return {
+    '--c1': c.c1,
+    '--c2': c.c2,
+    '--c3': c.c3
+  }
 }
 
-function lightenColor(color, percent) {
-  const num = parseInt(color.replace('#', ''), 16)
-  const amt = Math.round(2.55 * percent)
-  const R = Math.min((num >> 16) + amt, 255)
-  const G = Math.min(((num >> 8) & 0x00FF) + amt, 255)
-  const B = Math.min((num & 0x0000FF) + amt, 255)
-  return `rgb(${R}, ${G}, ${B})`
+function getPillarRef(index) {
+  if (index === 0) return pillar0.value
+  if (index === 1) return pillar1.value
+  if (index === 2) return pillar2.value
+  return null
 }
 
-function onDiskMouseDown(disk, pillarIndex, diskIndex, event) {
-  if (dragState.isDragging) return
+function pickup(disk, pillarIndex, diskIndex, event) {
+  if (dragging.value) return
   
-  const pillar = pillars[pillarIndex]
-  if (diskIndex !== pillar.disks.length - 1) return
+  const p = pillars[pillarIndex]
+  if (diskIndex !== p.disks.length - 1) return
 
   event.preventDefault()
   
-  draggedDisk.value = disk
-  dragState.isDragging = true
-  dragState.disk = disk
-  dragState.fromPillarIndex = pillarIndex
-  dragState.startX = event.clientX
-  dragState.startY = event.clientY
-  dragState.lastMouseX = event.clientX
-  dragState.lastMouseY = event.clientY
-  dragState.velocityX = 0
-  dragState.velocityY = 0
+  const el = event.currentTarget
+  const rect = el.getBoundingClientRect()
+  
+  dragState.fromPillar = pillarIndex
+  dragState.x = event.clientX
+  dragState.y = event.clientY
+  dragState.lastX = event.clientX
+  dragState.lastY = event.clientY
+  dragState.offsetX = event.clientX - rect.left - rect.width / 2
+  dragState.offsetY = event.clientY - rect.top - rect.height / 2
+  dragState.velX = 0
+  dragState.velY = 0
   dragState.tiltX = 0
   dragState.tiltY = 0
-  dragState.tiltVelocityX = 0
-  dragState.tiltVelocityY = 0
-  dragState.floatingY = 0
   
-  const pos = diskPositions.get(disk.id) || { x: 0, y: 0 }
-  dragState.diskStartX = pos.x
-  dragState.diskStartY = pos.y - (diskIndex * DISK_THICKNESS) - LIFT_HEIGHT
-
-  const pillarDisks = [...pillar.disks]
-  pillarDisks.pop()
-  pillar.disks = pillarDisks
-
-  diskPositions.set(disk.id, {
-    x: 0,
-    y: LIFT_HEIGHT,
-    tiltX: 0,
-    tiltY: 0,
-    opacity: 1
-  })
+  draggedDisk.value = disk
+  dragging.value = true
+  
+  const newDisks = [...p.disks]
+  newDisks.pop()
+  p.disks = newDisks
 }
 
-function onMouseMove(event) {
-  if (!dragState.isDragging || !dragState.disk) return
+function handleMove(event) {
+  if (!dragging.value || !draggedDisk.value) return
 
-  const deltaX = event.clientX - dragState.startX
-  const deltaY = event.clientY - dragState.startY
+  const dx = event.clientX - dragState.lastX
+  const dy = event.clientY - dragState.lastY
   
-  const currentVelocityX = event.clientX - dragState.lastMouseX
-  const currentVelocityY = event.clientY - dragState.lastMouseY
+  dragState.velX = dragState.velX * 0.6 + dx * 0.4
+  dragState.velY = dragState.velY * 0.6 + dy * 0.4
   
-  dragState.velocityX = dragState.velocityX * 0.8 + currentVelocityX * 0.2
-  dragState.velocityY = dragState.velocityY * 0.8 + currentVelocityY * 0.2
+  dragState.tiltX = Math.max(-10, Math.min(10, dragState.velX * 0.4))
+  dragState.tiltY = Math.max(-6, Math.min(6, -dragState.velY * 0.25))
 
-  const tiltTargetX = Math.max(-15, Math.min(15, dragState.velocityX * 0.8))
-  const tiltTargetY = Math.max(-10, Math.min(10, -dragState.velocityY * 0.5))
-  
-  dragState.tiltVelocityX += (tiltTargetX - dragState.tiltX) * 0.15
-  dragState.tiltVelocityY += (tiltTargetY - dragState.tiltY) * 0.15
-  
-  dragState.tiltVelocityX *= 0.9
-  dragState.tiltVelocityY *= 0.9
-  
-  dragState.tiltX += dragState.tiltVelocityX
-  dragState.tiltY += dragState.tiltVelocityY
-
-  dragState.tiltX = Math.max(-20, Math.min(20, dragState.tiltX))
-  dragState.tiltY = Math.max(-15, Math.min(15, dragState.tiltY))
-
-  diskPositions.set(dragState.disk.id, {
-    x: deltaX,
-    y: deltaY + LIFT_HEIGHT,
-    tiltX: dragState.tiltX,
-    tiltY: dragState.tiltY,
-    opacity: 1
-  })
-
-  dragState.lastMouseX = event.clientX
-  dragState.lastMouseY = event.clientY
+  dragState.x = event.clientX
+  dragState.y = event.clientY
+  dragState.lastX = event.clientX
+  dragState.lastY = event.clientY
 }
 
-function onMouseUp(event) {
-  if (!dragState.isDragging || !dragState.disk) return
+function handleUp(event) {
+  if (!dragging.value || !draggedDisk.value) return
 
-  const disk = dragState.disk
-  const targetPillarIndex = getNearestPillar(event.clientX)
+  const disk = draggedDisk.value
+  const target = findNearest(event.clientX)
   
-  if (targetPillarIndex !== -1 && canPlaceDisk(disk, targetPillarIndex)) {
-    placeDiskWithAnimation(disk, targetPillarIndex)
-    moveCount.value++
-    checkWinCondition()
+  if (target >= 0 && canDrop(disk, target)) {
+    dropDisk(disk, target)
+    steps.value++
+    checkWin()
   } else {
-    returnDiskToPillar(disk, dragState.fromPillarIndex)
-  }
-
-  dragState.isDragging = false
-  dragState.disk = null
-  draggedDisk.value = null
-}
-
-function getNearestPillar(mouseX) {
-  const gameArea = gameAreaRef.value
-  if (!gameArea) return -1
-
-  const rect = gameArea.getBoundingClientRect()
-  const pillars = gameArea.querySelectorAll('.pillar-wrapper')
-  
-  let nearestIndex = -1
-  let minDistance = Infinity
-
-  pillars.forEach((pillarEl, index) => {
-    const pillarRect = pillarEl.getBoundingClientRect()
-    const pillarCenterX = pillarRect.left + pillarRect.width / 2
-    const distance = Math.abs(mouseX - pillarCenterX)
-    
-    if (distance < 120 && distance < minDistance) {
-      minDistance = distance
-      nearestIndex = index
-    }
-  })
-
-  return nearestIndex
-}
-
-function canPlaceDisk(disk, pillarIndex) {
-  const pillar = pillars[pillarIndex]
-  if (pillar.disks.length === 0) return true
-  
-  const topDisk = pillar.disks[pillar.disks.length - 1]
-  return disk.size > topDisk.size
-}
-
-function placeDiskWithAnimation(disk, targetPillarIndex) {
-  const pillar = pillars[targetPillarIndex]
-  const targetStackIndex = pillar.disks.length
-  
-  pillar.disks.push(disk)
-  
-  const currentPos = diskPositions.get(disk.id) || { x: 0, y: 0, tiltX: 0, tiltY: 0 }
-  
-  const gameArea = gameAreaRef.value
-  if (gameArea) {
-    const targetPillar = gameArea.querySelectorAll('.pillar-wrapper')[targetPillarIndex]
-    const fromPillar = gameArea.querySelectorAll('.pillar-wrapper')[dragState.fromPillarIndex]
-    
-    if (targetPillar && fromPillar) {
-      const targetRect = targetPillar.getBoundingClientRect()
-      const fromRect = fromPillar.getBoundingClientRect()
-      
-      const targetCenterX = targetRect.left + targetRect.width / 2
-      const fromCenterX = fromRect.left + fromRect.width / 2
-      
-      const relativeX = targetCenterX - fromCenterX
-      
-      animateDiskToPosition(
-        disk,
-        currentPos.x + relativeX,
-        -(targetStackIndex * DISK_THICKNESS),
-        currentPos.tiltX,
-        currentPos.tiltY,
-        dragState.velocityX,
-        dragState.velocityY
-      )
-    }
+    dropDisk(disk, dragState.fromPillar)
   }
 }
 
-function returnDiskToPillar(disk, pillarIndex) {
-  const pillar = pillars[pillarIndex]
-  const targetStackIndex = pillar.disks.length
-  
-  pillar.disks.push(disk)
-  
-  const currentPos = diskPositions.get(disk.id) || { x: 0, y: 0, tiltX: 0, tiltY: 0 }
-  
-  animateDiskToPosition(
-    disk,
-    0,
-    -(targetStackIndex * DISK_THICKNESS),
-    currentPos.tiltX,
-    currentPos.tiltY,
-    dragState.velocityX,
-    dragState.velocityY
-  )
-}
+function findNearest(mouseX) {
+  let nearest = -1
+  let minDist = Infinity
 
-function animateDiskToPosition(disk, targetX, targetY, initialTiltX, initialTiltY, initialVelX, initialVelY) {
-  const startPos = diskPositions.get(disk.id) || { x: 0, y: 0, tiltX: 0, tiltY: 0 }
-  
-  const state = {
-    x: startPos.x,
-    y: startPos.y,
-    velX: initialVelX * 0.5,
-    velY: initialVelY * 0.3,
-    tiltX: initialTiltX,
-    tiltY: initialTiltY,
-    tiltVelX: initialTiltX * 0.1,
-    tiltVelY: initialTiltY * 0.1,
-    targetX,
-    targetY,
-    hasBounced: false,
-    frame: 0
+  for (let i = 0; i < 3; i++) {
+    const el = getPillarRef(i)
+    if (!el) continue
+    
+    const rect = el.getBoundingClientRect()
+    const centerX = rect.left + rect.width / 2
+    const dist = Math.abs(mouseX - centerX)
+    
+    if (dist < 140 && dist < minDist) {
+      minDist = dist
+      nearest = i
+    }
   }
 
-  function animate() {
-    state.frame++
+  return nearest
+}
+
+function canDrop(disk, pillarIndex) {
+  const p = pillars[pillarIndex]
+  if (p.disks.length === 0) return true
+  const top = p.disks[p.disks.length - 1]
+  return disk.size > top.size
+}
+
+function dropDisk(disk, pillarIndex) {
+  const p = pillars[pillarIndex]
+  p.disks.push(disk)
+  
+  animateFall(disk, pillarIndex)
+}
+
+function animateFall(disk, targetPillar) {
+  const pillarEl = getPillarRef(targetPillar)
+  if (!pillarEl) {
+    endDrag()
+    return
+  }
+  
+  const rect = pillarEl.getBoundingClientRect()
+  const p = pillars[targetPillar]
+  const idx = p.disks.length - 1
+  
+  const targetCenterX = rect.left + rect.width / 2
+  const targetX = targetCenterX - dragState.offsetX
+  const targetY = rect.bottom - 20 - (idx + 1) * DISK_H - LIFT + dragState.offsetY
+  
+  let velX = dragState.velX * 0.3
+  let velY = dragState.velY * 0.15 + 2
+  let currX = dragState.x - dragState.offsetX
+  let currY = dragState.y - dragState.offsetY - LIFT
+  let tiltX = dragState.tiltX
+  let tiltY = dragState.tiltY
+  
+  function tick() {
+    const diffX = targetX - currX
+    velX += diffX * 0.08
+    velX *= 0.94
+    currX += velX
     
-    if (Math.abs(state.x - state.targetX) > 1) {
-      const diffX = state.targetX - state.x
-      state.velX += diffX * 0.08
-      state.velX *= 0.92
-      state.x += state.velX
-    } else {
-      state.x = state.targetX
-      state.velX *= 0.5
-    }
+    velY += GRAVITY
+    currY += velY
     
-    if (!state.hasBounced || Math.abs(state.velY) > 0.5) {
-      state.velY += GRAVITY * 2
-      state.y += state.velY
-      
-      if (state.y <= state.targetY) {
-        state.y = state.targetY
-        if (Math.abs(state.velY) > 1) {
-          state.velY = -state.velY * BOUNCE_DAMPING
-          state.hasBounced = true
-          
-          state.tiltVelX += state.velX * 0.3
-          state.tiltVelY += state.velY * 0.2
-        } else {
-          state.velY = 0
-        }
+    if (currY >= targetY) {
+      currY = targetY
+      if (Math.abs(velY) > 1) {
+        velY = -velY * BOUNCE
+      } else {
+        velY = 0
+        currY = targetY
       }
-    } else {
-      state.y = state.targetY
-      state.velY = 0
     }
     
-    state.tiltX += state.tiltVelX
-    state.tiltY += state.tiltVelY
-    state.tiltVelX *= 0.88
-    state.tiltVelY *= 0.88
+    tiltX *= 0.92
+    tiltY *= 0.92
     
-    state.tiltX *= 0.94
-    state.tiltY *= 0.94
+    dragState.x = currX + dragState.offsetX
+    dragState.y = currY + LIFT - dragState.offsetY
+    dragState.tiltX = tiltX
+    dragState.tiltY = tiltY
     
-    diskPositions.set(disk.id, {
-      x: state.x,
-      y: state.y,
-      tiltX: state.tiltX,
-      tiltY: state.tiltY,
-      opacity: 1
-    })
+    const stable = Math.abs(currX - targetX) < 0.3 &&
+                   Math.abs(currY - targetY) < 0.3 &&
+                   Math.abs(velY) < 0.3 &&
+                   Math.abs(tiltX) < 0.2 &&
+                   Math.abs(tiltY) < 0.2
     
-    const isStable = Math.abs(state.x - state.targetX) < 0.5 &&
-                     Math.abs(state.y - state.targetY) < 0.5 &&
-                     Math.abs(state.velY) < 0.1 &&
-                     Math.abs(state.tiltX) < 0.5 &&
-                     Math.abs(state.tiltY) < 0.5
-    
-    if (!isStable && state.frame < 500) {
-      requestAnimationFrame(animate)
+    if (!stable) {
+      requestAnimationFrame(tick)
     } else {
-      diskPositions.set(disk.id, {
-        x: state.targetX,
-        y: state.targetY,
-        tiltX: 0,
-        tiltY: 0,
-        opacity: 1
-      })
+      endDrag()
     }
   }
 
-  requestAnimationFrame(animate)
+  requestAnimationFrame(tick)
 }
 
-function checkWinCondition() {
-  const targetPillar = pillars[2]
-  if (targetPillar.disks.length === DISK_COUNT) {
-    isComplete.value = true
+function endDrag() {
+  dragging.value = false
+  draggedDisk.value = null
+  dragState.tiltX = 0
+  dragState.tiltY = 0
+}
+
+function checkWin() {
+  if (pillars[2].disks.length === TOTAL) {
+    won.value = true
   }
 }
 
-function resetGame() {
-  initGame()
+function reset() {
+  init()
 }
 
 onMounted(() => {
-  initGame()
+  init()
 })
 </script>
 
 <style scoped>
-.hanoi-container {
+.game-container {
   width: 100%;
-  max-width: 900px;
+  max-width: 1000px;
   padding: 20px;
   display: flex;
   flex-direction: column;
@@ -499,7 +420,7 @@ onMounted(() => {
   gap: 30px;
 }
 
-.game-header {
+.header {
   width: 100%;
   display: flex;
   justify-content: space-between;
@@ -507,21 +428,22 @@ onMounted(() => {
   padding: 0 20px;
 }
 
-.title {
+.header h1 {
   font-size: 2.5rem;
   font-weight: bold;
   color: #fff;
   text-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
   letter-spacing: 4px;
+  margin: 0;
 }
 
-.info {
+.controls {
   display: flex;
   align-items: center;
   gap: 20px;
 }
 
-.moves {
+.steps {
   font-size: 1.2rem;
   color: #ecf0f1;
   font-weight: 600;
@@ -531,7 +453,7 @@ onMounted(() => {
   backdrop-filter: blur(10px);
 }
 
-.reset-btn {
+.reset {
   padding: 10px 25px;
   font-size: 1rem;
   font-weight: 600;
@@ -544,38 +466,39 @@ onMounted(() => {
   box-shadow: 0 4px 15px rgba(231, 76, 60, 0.4);
 }
 
-.reset-btn:hover {
+.reset:hover {
   transform: translateY(-2px);
   box-shadow: 0 6px 20px rgba(231, 76, 60, 0.5);
 }
 
-.game-area {
+.play-area {
   position: relative;
   width: 100%;
-  height: 400px;
+  height: 420px;
   display: flex;
   justify-content: center;
   align-items: flex-end;
-  padding: 0 40px 60px 40px;
-  perspective: 1000px;
+  padding-bottom: 50px;
+  perspective: 1200px;
+  user-select: none;
 }
 
-.base-plate {
+.base {
   position: absolute;
   bottom: 30px;
   left: 50%;
-  transform: translateX(-50%) rotateX(10deg);
-  width: 80%;
-  height: 30px;
-  background: linear-gradient(180deg, #8b4513 0%, #654321 50%, #4a2c0f 100%);
-  border-radius: 8px;
+  transform: translateX(-50%);
+  width: 90%;
+  height: 35px;
+  background: linear-gradient(180deg, #8b5a2b 0%, #654321 40%, #4a2c0f 100%);
+  border-radius: 10px;
   box-shadow: 
-    0 10px 30px rgba(0, 0, 0, 0.5),
-    0 0 0 3px rgba(255, 255, 255, 0.1) inset,
-    0 -2px 10px rgba(255, 255, 255, 0.2) inset;
+    0 15px 40px rgba(0, 0, 0, 0.6),
+    0 0 0 2px rgba(255, 255, 255, 0.05) inset,
+    0 -3px 15px rgba(255, 255, 255, 0.1) inset;
 }
 
-.pillars {
+.all-pillars {
   position: absolute;
   bottom: 50px;
   left: 0;
@@ -583,150 +506,144 @@ onMounted(() => {
   display: flex;
   justify-content: space-around;
   align-items: flex-end;
-  padding: 0 80px;
+  padding: 0 60px;
   height: calc(100% - 50px);
 }
 
-.pillar-wrapper {
+.pillar-slot {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   height: 100%;
+  width: 280px;
 }
 
 .pillar {
   position: relative;
-  width: 20px;
-  height: 250px;
+  width: 22px;
+  height: 280px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  z-index: 5;
 }
 
 .pillar-top {
-  width: 30px;
-  height: 15px;
+  width: 32px;
+  height: 16px;
   background: linear-gradient(180deg, #d4a574 0%, #c19a6b 50%, #a07850 100%);
-  border-radius: 4px 4px 0 0;
+  border-radius: 5px 5px 0 0;
   box-shadow: 
-    0 -2px 8px rgba(255, 255, 255, 0.3) inset,
-    0 2px 4px rgba(0, 0, 0, 0.2);
+    0 -3px 10px rgba(255, 255, 255, 0.3) inset,
+    0 3px 5px rgba(0, 0, 0, 0.25);
 }
 
-.pillar-body {
-  width: 20px;
-  height: 220px;
-  background: linear-gradient(90deg, #8b6914 0%, #d4a574 30%, #c19a6b 50%, #a07850 100%);
+.pillar-mid {
+  width: 22px;
+  height: 248px;
+  background: linear-gradient(90deg, #7a5c3a 0%, #d4a574 25%, #c19a6b 50%, #a07850 75%, #7a5c3a 100%);
   box-shadow: 
-    -3px 0 8px rgba(0, 0, 0, 0.3) inset,
-    3px 0 8px rgba(255, 255, 255, 0.1) inset;
+    -4px 0 12px rgba(0, 0, 0, 0.35) inset,
+    4px 0 12px rgba(255, 255, 255, 0.1) inset;
 }
 
-.pillar-base {
-  width: 40px;
+.pillar-bottom {
+  width: 44px;
   height: 20px;
-  background: linear-gradient(180deg, #c19a6b 0%, #a07850 50%, #8b6914 100%);
-  border-radius: 0 0 4px 4px;
+  background: linear-gradient(180deg, #c19a6b 0%, #a07850 50%, #7a5c3a 100%);
+  border-radius: 0 0 5px 5px;
   box-shadow: 
-    0 4px 8px rgba(0, 0, 0, 0.3),
-    0 2px 4px rgba(255, 255, 255, 0.2) inset;
+    0 5px 12px rgba(0, 0, 0, 0.4),
+    0 2px 5px rgba(255, 255, 255, 0.2) inset;
 }
 
-.disks-stack {
+.disk-area {
   position: absolute;
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  pointer-events: none;
+  width: 0;
+  height: 0;
+  z-index: 1;
 }
 
 .disk {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  pointer-events: auto;
-  transition: filter 0.2s ease;
-  transform-style: preserve-3d;
+  cursor: default;
+  transition: filter 0.15s ease;
 }
 
-.disk.is-dragging {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  z-index: 1000;
-}
-
-.disk-inner {
-  width: 100%;
-  height: 100%;
-  position: relative;
-  transform-style: preserve-3d;
-}
-
-.disk-top {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 8px;
-  background: linear-gradient(180deg, var(--disk-color-light) 0%, var(--disk-color) 100%);
-  border-radius: 8px 8px 0 0;
-  box-shadow: 
-    0 2px 10px rgba(0, 0, 0, 0.2),
-    0 1px 3px rgba(255, 255, 255, 0.3) inset;
-}
-
-.disk-side {
-  position: absolute;
-  top: 8px;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: linear-gradient(180deg, var(--disk-color) 0%, var(--disk-color-dark) 100%);
-  border-radius: 0 0 8px 8px;
-  box-shadow: 
-    0 4px 15px rgba(0, 0, 0, 0.4),
-    -3px 0 8px rgba(0, 0, 0, 0.2) inset,
-    3px 0 8px rgba(255, 255, 255, 0.1) inset;
-}
-
-.disk-edge {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  right: 2px;
-  height: 4px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0) 100%);
-  border-radius: 6px;
-  pointer-events: none;
-}
-
-.disk.is-top:not(.is-dragging) {
+.disk.top {
   cursor: grab;
 }
 
-.disk.is-top:not(.is-dragging):hover {
-  filter: brightness(1.1) drop-shadow(0 5px 15px rgba(0, 0, 0, 0.3));
+.disk.top:hover {
+  filter: brightness(1.15) drop-shadow(0 6px 18px rgba(0, 0, 0, 0.4));
 }
 
-.complete-overlay {
+.disk.hidden {
+  visibility: hidden;
+}
+
+.floating {
+  position: fixed;
+  pointer-events: none;
+  filter: drop-shadow(0 25px 35px rgba(0, 0, 0, 0.6));
+  z-index: 2000;
+}
+
+.disk-body {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--c3) 0%, var(--c1) 30%, var(--c2) 100%);
+  box-shadow: 
+    0 4px 12px rgba(0, 0, 0, 0.4),
+    0 0 0 1px rgba(0, 0, 0, 0.1) inset;
+}
+
+.hole {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #6b4423 0%, #8b5a2b 50%, #654321 100%);
+  box-shadow: 
+    0 2px 8px rgba(0, 0, 0, 0.5) inset,
+    0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+  z-index: 10;
+}
+
+.shine {
+  position: absolute;
+  top: 3px;
+  left: 8px;
+  right: 8px;
+  height: 4px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0) 100%);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.win-screen {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.7);
+  background: rgba(0, 0, 0, 0.75);
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 2000;
-  backdrop-filter: blur(5px);
+  z-index: 3000;
+  backdrop-filter: blur(8px);
   animation: fadeIn 0.3s ease;
 }
 
@@ -735,18 +652,18 @@ onMounted(() => {
   to { opacity: 1; }
 }
 
-.complete-modal {
+.win-box {
   background: linear-gradient(135deg, #2c3e50 0%, #1a252f 100%);
-  padding: 50px;
-  border-radius: 20px;
+  padding: 50px 60px;
+  border-radius: 25px;
   text-align: center;
   box-shadow: 
-    0 20px 60px rgba(0, 0, 0, 0.5),
+    0 25px 70px rgba(0, 0, 0, 0.6),
     0 0 0 1px rgba(255, 255, 255, 0.1) inset;
-  animation: modalSlideIn 0.5s ease;
+  animation: slideIn 0.5s ease;
 }
 
-@keyframes modalSlideIn {
+@keyframes slideIn {
   from {
     transform: scale(0.8) translateY(30px);
     opacity: 0;
@@ -757,36 +674,36 @@ onMounted(() => {
   }
 }
 
-.complete-title {
+.win-box h2 {
   font-size: 2.5rem;
   font-weight: bold;
   color: #f1c40f;
   margin-bottom: 20px;
-  text-shadow: 0 0 20px rgba(241, 196, 15, 0.5);
+  text-shadow: 0 0 25px rgba(241, 196, 15, 0.6);
 }
 
-.complete-message {
+.win-box p {
   font-size: 1.3rem;
   color: #ecf0f1;
-  margin-bottom: 30px;
+  margin-bottom: 35px;
   line-height: 1.6;
 }
 
-.complete-btn {
-  padding: 15px 40px;
+.play-again {
+  padding: 15px 45px;
   font-size: 1.1rem;
   font-weight: 600;
   color: #fff;
   background: linear-gradient(135deg, #2ecc71, #27ae60);
   border: none;
-  border-radius: 30px;
+  border-radius: 35px;
   cursor: pointer;
   transition: all 0.3s ease;
-  box-shadow: 0 5px 20px rgba(46, 204, 113, 0.4);
+  box-shadow: 0 6px 25px rgba(46, 204, 113, 0.5);
 }
 
-.complete-btn:hover {
+.play-again:hover {
   transform: translateY(-3px);
-  box-shadow: 0 8px 30px rgba(46, 204, 113, 0.5);
+  box-shadow: 0 10px 35px rgba(46, 204, 113, 0.6);
 }
 </style>
