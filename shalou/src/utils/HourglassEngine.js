@@ -14,7 +14,6 @@ class HourglassEngine {
     this.animationId = null
     this.isRunning = false
     this.isFlipping = false
-    this.gravityDirection = -1
     this.targetRotation = 0
     this.currentRotation = 0
     this.lastTime = 0
@@ -29,8 +28,8 @@ class HourglassEngine {
       lowerChamberHeight: 1.6,
       glassThickness: 0.02,
       sandParticleRadius: 0.02,
-      sandParticleCount: 1500,
-      gravity: 35.0,
+      sandParticleCount: 1200,
+      gravity: 40.0,
       friction: 0.99,
       bounce: 0.15
     }
@@ -100,21 +99,21 @@ class HourglassEngine {
     this.scene.add(rimLight)
   }
   
-  getInnerRadiusAtY(y) {
-    if (y > this.UPPER_TOP || y < this.LOWER_BOTTOM) {
+  getInnerRadiusAtLocalY(localY) {
+    if (localY > this.UPPER_TOP || localY < this.LOWER_BOTTOM) {
       return 0
     }
     
-    if (y >= this.NECK_TOP) {
-      const t = (y - this.NECK_TOP) / (this.UPPER_TOP - this.NECK_TOP)
+    if (localY >= this.NECK_TOP) {
+      const t = (localY - this.NECK_TOP) / (this.UPPER_TOP - this.NECK_TOP)
       return this.PARAMS.neckRadius + (this.PARAMS.upperChamberTopRadius - this.PARAMS.neckRadius) * t
     }
     
-    if (y >= this.NECK_BOTTOM && y < this.NECK_TOP) {
+    if (localY >= this.NECK_BOTTOM && localY < this.NECK_TOP) {
       return this.PARAMS.neckRadius
     }
     
-    const t = (y - this.LOWER_BOTTOM) / (this.NECK_BOTTOM - this.LOWER_BOTTOM)
+    const t = (localY - this.LOWER_BOTTOM) / (this.NECK_BOTTOM - this.LOWER_BOTTOM)
     return this.PARAMS.neckRadius + (this.PARAMS.lowerChamberBottomRadius - this.PARAMS.neckRadius) * (1 - t)
   }
   
@@ -127,31 +126,31 @@ class HourglassEngine {
     points.push(new THREE.Vector2(topFrameRadius, this.UPPER_TOP + this.PARAMS.glassThickness + 0.05))
     points.push(new THREE.Vector2(topFrameRadius, this.UPPER_TOP + this.PARAMS.glassThickness))
     
-    const topRadius = this.getInnerRadiusAtY(this.UPPER_TOP) + this.PARAMS.glassThickness
+    const topRadius = this.getInnerRadiusAtLocalY(this.UPPER_TOP) + this.PARAMS.glassThickness
     points.push(new THREE.Vector2(topRadius, this.UPPER_TOP))
     
     for (let i = 1; i <= 30; i++) {
       const t = i / 30
       const y = this.UPPER_TOP - t * (this.UPPER_TOP - this.NECK_TOP)
-      const radius = this.getInnerRadiusAtY(y) + this.PARAMS.glassThickness
+      const radius = this.getInnerRadiusAtLocalY(y) + this.PARAMS.glassThickness
       points.push(new THREE.Vector2(radius, y))
     }
     
     for (let i = 1; i <= 10; i++) {
       const t = i / 10
       const y = this.NECK_TOP - t * (this.NECK_TOP - this.NECK_BOTTOM)
-      const radius = this.getInnerRadiusAtY(y) + this.PARAMS.glassThickness
+      const radius = this.getInnerRadiusAtLocalY(y) + this.PARAMS.glassThickness
       points.push(new THREE.Vector2(radius, y))
     }
     
     for (let i = 1; i <= 30; i++) {
       const t = i / 30
       const y = this.NECK_BOTTOM - t * (this.NECK_BOTTOM - this.LOWER_BOTTOM)
-      const radius = this.getInnerRadiusAtY(y) + this.PARAMS.glassThickness
+      const radius = this.getInnerRadiusAtLocalY(y) + this.PARAMS.glassThickness
       points.push(new THREE.Vector2(radius, y))
     }
     
-    const bottomRadius = this.getInnerRadiusAtY(this.LOWER_BOTTOM) + this.PARAMS.glassThickness
+    const bottomRadius = this.getInnerRadiusAtLocalY(this.LOWER_BOTTOM) + this.PARAMS.glassThickness
     points.push(new THREE.Vector2(bottomRadius, this.LOWER_BOTTOM))
     
     const bottomFrameRadius = this.PARAMS.lowerChamberBottomRadius + this.PARAMS.glassThickness + 0.05
@@ -212,8 +211,7 @@ class HourglassEngine {
     bottomFrame.castShadow = true
     this.hourglassGroup.add(bottomFrame)
     
-    const particles = this.createSandParticles()
-    this.hourglassGroup.add(particles)
+    this.createSandParticles()
     
     this.scene.add(this.hourglassGroup)
   }
@@ -230,8 +228,10 @@ class HourglassEngine {
     this.sandMesh = new THREE.InstancedMesh(geometry, material, this.PARAMS.sandParticleCount)
     this.sandMesh.castShadow = true
     this.sandMesh.receiveShadow = true
+    
+    this.hourglassGroup.add(this.sandMesh)
+    
     this.initSandParticles()
-    return this.sandMesh
   }
   
   initSandParticles() {
@@ -246,14 +246,14 @@ class HourglassEngine {
       }
       
       const normalizedHeight = Math.random()
-      const y = this.NECK_TOP + normalizedHeight * (this.UPPER_TOP - this.NECK_TOP - 0.2)
-      const maxRadius = this.getInnerRadiusAtY(y) - this.PARAMS.sandParticleRadius - 0.03
+      const localY = this.NECK_TOP + normalizedHeight * (this.UPPER_TOP - this.NECK_TOP - 0.2)
+      const maxRadius = this.getInnerRadiusAtLocalY(localY) - this.PARAMS.sandParticleRadius - 0.03
       const radius = Math.sqrt(Math.random()) * maxRadius
       const angle = Math.random() * Math.PI * 2
       
       particle.position.set(
         Math.cos(angle) * radius,
-        y,
+        localY,
         Math.sin(angle) * radius
       )
       
@@ -273,29 +273,59 @@ class HourglassEngine {
     this.sandMesh.instanceMatrix.needsUpdate = true
   }
   
+  getLocalGravityDirection() {
+    const rotationX = this.currentRotation
+    const localGravityX = 0
+    const localGravityY = -Math.cos(rotationX)
+    const localGravityZ = -Math.sin(rotationX)
+    
+    return new THREE.Vector3(localGravityX, localGravityY, localGravityZ)
+  }
+  
   checkWallCollision(particle) {
     const pos = particle.position
     const vel = particle.velocity
     const pRadius = this.PARAMS.sandParticleRadius
+    const localGravity = this.getLocalGravityDirection()
     
-    if (pos.y > this.UPPER_TOP - pRadius) {
-      pos.y = this.UPPER_TOP - pRadius
-      vel.y = -Math.abs(vel.y) * this.PARAMS.bounce
-    }
-    
-    if (pos.y < this.LOWER_BOTTOM + pRadius) {
-      pos.y = this.LOWER_BOTTOM + pRadius
-      if (Math.abs(vel.y) > 0.1) {
+    if (localGravity.y < 0) {
+      if (pos.y > this.UPPER_TOP - pRadius) {
+        pos.y = this.UPPER_TOP - pRadius
+        vel.y = -Math.abs(vel.y) * this.PARAMS.bounce
+      }
+      
+      if (pos.y < this.LOWER_BOTTOM + pRadius) {
+        pos.y = this.LOWER_BOTTOM + pRadius
+        if (Math.abs(vel.y) > 0.1) {
+          vel.y = Math.abs(vel.y) * this.PARAMS.bounce
+        } else {
+          vel.y = 0
+          vel.x *= 0.3
+          vel.z *= 0.3
+        }
+      }
+    } else {
+      if (pos.y < this.LOWER_BOTTOM + pRadius) {
+        pos.y = this.LOWER_BOTTOM + pRadius
         vel.y = Math.abs(vel.y) * this.PARAMS.bounce
-      } else {
-        vel.y = 0
-        vel.x *= 0.3
-        vel.z *= 0.3
+      }
+      
+      if (pos.y > this.UPPER_TOP - pRadius) {
+        pos.y = this.UPPER_TOP - pRadius
+        if (Math.abs(vel.y) > 0.1) {
+          vel.y = -Math.abs(vel.y) * this.PARAMS.bounce
+        } else {
+          vel.y = 0
+          vel.x *= 0.3
+          vel.z *= 0.3
+        }
       }
     }
     
-    const innerRadius = this.getInnerRadiusAtY(pos.y)
-    if (innerRadius <= 0) return
+    const innerRadius = this.getInnerRadiusAtLocalY(pos.y)
+    if (innerRadius <= 0) {
+      return
+    }
     
     const distFromAxis = Math.sqrt(pos.x * pos.x + pos.z * pos.z)
     const maxDist = innerRadius - pRadius
@@ -321,11 +351,12 @@ class HourglassEngine {
   }
   
   updatePhysics(deltaTime) {
-    if (!this.isRunning || !this.sandMesh) return
+    if (!this.isRunning || !this.sandMesh || this.isFlipping) return
     
     const dummy = new THREE.Object3D()
     const dt = deltaTime * 0.001
-    const gravity = this.PARAMS.gravity * this.gravityDirection
+    const localGravity = this.getLocalGravityDirection()
+    const gravityMagnitude = this.PARAMS.gravity
     const pRadius = this.PARAMS.sandParticleRadius
     
     for (let i = 0; i < this.sandParticles.length; i++) {
@@ -333,21 +364,27 @@ class HourglassEngine {
       const pos = particle.position
       const vel = particle.velocity
       
-      vel.y += gravity * dt
+      vel.x += localGravity.x * gravityMagnitude * dt
+      vel.y += localGravity.y * gravityMagnitude * dt
+      vel.z += localGravity.z * gravityMagnitude * dt
+      
       vel.x *= this.PARAMS.friction
+      vel.y *= this.PARAMS.friction
       vel.z *= this.PARAMS.friction
       
       if (pos.y > this.NECK_BOTTOM - 0.05 && pos.y < this.NECK_TOP + 0.05) {
         const distFromAxis = Math.sqrt(pos.x * pos.x + pos.z * pos.z)
-        const maxNeckRadius = this.PARAMS.neckRadius - pRadius - 0.02
         
         if (distFromAxis > 0.0001) {
-          const pullStrength = 15.0
-          vel.x += (-pos.x / distFromAxis) * pullStrength * dt
-          vel.z += (-pos.z / distFromAxis) * pullStrength * dt
+          const pullStrength = 25.0
+          const pullX = (-pos.x / distFromAxis) * pullStrength * dt
+          const pullZ = (-pos.z / distFromAxis) * pullStrength * dt
+          
+          vel.x += pullX
+          vel.z += pullZ
         }
         
-        const maxSpeed = 10.0
+        const maxSpeed = 15.0
         const speed = Math.sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z)
         if (speed > maxSpeed) {
           const factor = maxSpeed / speed
@@ -355,21 +392,31 @@ class HourglassEngine {
         }
       }
       
-      if (pos.y > this.NECK_TOP) {
-        const distFromAxis = Math.sqrt(pos.x * pos.x + pos.z * pos.z)
-        if (distFromAxis > 0.0001 && this.gravityDirection < 0) {
-          const pullStrength = 8.0
-          vel.x += (-pos.x / distFromAxis) * pullStrength * dt
-          vel.z += (-pos.z / distFromAxis) * pullStrength * dt
+      if (localGravity.y < -0.1) {
+        if (pos.y > this.NECK_TOP) {
+          const distFromAxis = Math.sqrt(pos.x * pos.x + pos.z * pos.z)
+          if (distFromAxis > 0.0001) {
+            const pullStrength = 15.0
+            const pullX = (-pos.x / distFromAxis) * pullStrength * dt
+            const pullZ = (-pos.z / distFromAxis) * pullStrength * dt
+            
+            vel.x += pullX
+            vel.z += pullZ
+          }
         }
       }
       
-      if (pos.y < this.NECK_BOTTOM) {
-        const distFromAxis = Math.sqrt(pos.x * pos.x + pos.z * pos.z)
-        if (distFromAxis > 0.0001 && this.gravityDirection > 0) {
-          const pullStrength = 8.0
-          vel.x += (-pos.x / distFromAxis) * pullStrength * dt
-          vel.z += (-pos.z / distFromAxis) * pullStrength * dt
+      if (localGravity.y > 0.1) {
+        if (pos.y < this.NECK_BOTTOM) {
+          const distFromAxis = Math.sqrt(pos.x * pos.x + pos.z * pos.z)
+          if (distFromAxis > 0.0001) {
+            const pullStrength = 15.0
+            const pullX = (-pos.x / distFromAxis) * pullStrength * dt
+            const pullZ = (-pos.z / distFromAxis) * pullStrength * dt
+            
+            vel.x += pullX
+            vel.z += pullZ
+          }
         }
       }
       
@@ -394,8 +441,8 @@ class HourglassEngine {
     this.lastTime = time
     
     if (this.isFlipping) {
-      const rotationSpeed = 0.04
-      if (Math.abs(this.targetRotation - this.currentRotation) > 0.01) {
+      const rotationSpeed = 0.025
+      if (Math.abs(this.targetRotation - this.currentRotation) > 0.001) {
         const diff = this.targetRotation - this.currentRotation
         this.currentRotation += diff * rotationSpeed
         this.hourglassGroup.rotation.x = this.currentRotation
@@ -421,15 +468,14 @@ class HourglassEngine {
   
   flip() {
     if (this.isFlipping) return
+    
     this.isFlipping = true
     this.targetRotation += Math.PI
-    this.gravityDirection *= -1
   }
   
   reset() {
     this.isRunning = false
     this.isFlipping = false
-    this.gravityDirection = -1
     this.targetRotation = 0
     this.currentRotation = 0
     if (this.hourglassGroup) {
