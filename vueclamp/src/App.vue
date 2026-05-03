@@ -6,8 +6,19 @@
     </header>
 
     <div class="demo-container">
-      <div class="resizable-wrapper" ref="wrapperRef">
-        <div class="resize-handle" @mousedown="startResize"></div>
+      <div class="width-control">
+        <label for="width-slider">容器宽度: {{ wrapperWidth }}px</label>
+        <input
+          id="width-slider"
+          type="range"
+          min="200"
+          max="800"
+          v-model="wrapperWidth"
+          class="width-slider"
+        />
+      </div>
+      
+      <div class="resizable-wrapper" ref="wrapperRef" :style="{ width: wrapperWidth + 'px' }">
         
         <section class="demo-section">
           <div class="demo-header">
@@ -156,17 +167,15 @@ import { ref } from 'vue'
 import { LineClamp, RichLineClamp, InlineClamp, WrapClamp } from './components'
 
 const wrapperRef = ref(null)
-const isResizing = ref(false)
-const startX = ref(0)
-const startWidth = ref(0)
+const wrapperWidth = ref(500)
 
-const longText = `这是一段很长的示例文本，用于演示 LineClamp 组件的多行截断功能。这个组件可以在文本超过指定行数时自动截断，并在末尾显示省略号。同时支持展开/收起功能，让用户可以查看完整的文本内容。LineClamp 组件会自动监听容器宽度变化，当容器宽度改变时会实时重新计算截断位置。这对于响应式布局非常有用，因为用户可能会在不同尺寸的屏幕上查看内容，或者在桌面端调整浏览器窗口大小。`
+const longText = `这是一段很长的示例文本，用于演示 LineClamp 组件的多行截断功能。这个组件可以在文本超过指定行数时自动截断，并在末尾显示省略号。同时支持展开/收起功能，让用户可以查看完整的文本内容。LineClamp 组件会自动监听容器宽度变化，当容器宽度改变时会实时重新计算截断位置。这对于响应式布局非常有用，因为用户可能会在不同尺寸的屏幕上查看内容，或者在桌面端调整浏览器窗口大小。测试文本继续延伸，确保内容足够长以便于演示截断效果。`
 
 const mediumText = `这是一个中等长度的文本示例。LineClamp 组件支持自定义最大显示行数，你可以通过 lines 属性来控制。这里演示的是 2 行截断效果。`
 
-const richHtml1 = `<p>这是一段包含 <strong>加粗</strong>、<em>斜体</em> 和 <a href=\"#\" style=\"color: #3b82f6; text-decoration: underline;\">链接</a> 的富文本内容。RichLineClamp 组件能够智能地处理 HTML 标签，确保截断时不会破坏标签结构，避免出现未闭合的标签问题。这对于展示带有格式的长内容非常重要。</p>`
+const richHtml1 = `<p>这是一段包含 <strong>加粗文本</strong>、<em>斜体文本</em> 和 <a href="#" style="color: #3b82f6; text-decoration: underline;">点击访问链接</a> 的富文本内容。RichLineClamp 组件能够智能地处理 HTML 标签，确保截断时不会破坏标签结构，避免出现未闭合的标签问题。这对于展示带有格式的长内容非常重要，因为我们不希望在截断时出现像 <code>&lt;strong&gt;text...</code> 这样不完整的 HTML 结构。让我们继续添加更多内容，确保这段富文本足够长，可以看到明显的截断效果。富文本截断的关键在于保持标签结构的完整性。</p>`
 
-const richHtml2 = `<div><span style=\"display: inline-block; width: 16px; height: 16px; background: #f59e0b; border-radius: 4px; margin-right: 4px; vertical-align: middle;\"></span><strong>注意：</strong>RichLineClamp 会遍历所有文本节点，计算每个字符的宽度，然后在合适的位置截断。它会确保所有 HTML 标签都正确闭合，不会出现像 <code>&lt;strong&gt;text...</code> 这样的问题。</div>`
+const richHtml2 = `<div><span style="display: inline-block; width: 16px; height: 16px; background: #f59e0b; border-radius: 4px; margin-right: 4px; vertical-align: middle;"></span><strong>重要提示：</strong>RichLineClamp 会遍历所有文本节点，计算每个字符的宽度，然后在合适的位置截断。它会确保所有 HTML 标签都正确闭合。我们添加更多内容来测试截断效果，确保这段文本足够长，可以在多行显示后被正确截断。</div>`
 
 const techTags = [
   { label: 'Vue 3' },
@@ -195,26 +204,7 @@ const categoryTags = [
   { label: '安全', color: { bg: '#fee2e2', text: '#991b1b' } }
 ]
 
-const startResize = (e) => {
-  isResizing.value = true
-  startX.value = e.clientX
-  startWidth.value = wrapperRef.value.offsetWidth
-  document.addEventListener('mousemove', onResize)
-  document.addEventListener('mouseup', stopResize)
-}
 
-const onResize = (e) => {
-  if (!isResizing.value) return
-  const diff = e.clientX - startX.value
-  const newWidth = Math.max(300, Math.min(800, startWidth.value + diff))
-  wrapperRef.value.style.width = `${newWidth}px`
-}
-
-const stopResize = () => {
-  isResizing.value = false
-  document.removeEventListener('mousemove', onResize)
-  document.removeEventListener('mouseup', stopResize)
-}
 </script>
 
 <style scoped>
@@ -247,41 +237,71 @@ const stopResize = () => {
   align-items: center;
 }
 
+.width-control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 16px;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.width-control label {
+  font-size: 14px;
+  font-weight: 500;
+  color: #4b5563;
+  min-width: 120px;
+}
+
+.width-slider {
+  width: 250px;
+  height: 6px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: #e5e7eb;
+  border-radius: 3px;
+  outline: none;
+}
+
+.width-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  background: #3b82f6;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.width-slider::-webkit-slider-thumb:hover {
+  background: #2563eb;
+}
+
+.width-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  background: #3b82f6;
+  border-radius: 50%;
+  cursor: pointer;
+  border: none;
+}
+
 .resizable-wrapper {
   position: relative;
-  width: 600px;
-  min-width: 300px;
-  max-width: 800px;
   background: white;
   border-radius: 12px;
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
   padding: 24px;
+  margin: 0 auto;
   transition: box-shadow 0.2s;
 }
 
 .resizable-wrapper:hover {
   box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-}
-
-.resize-handle {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 8px;
-  cursor: ew-resize;
-  background: linear-gradient(to right, transparent 0%, transparent 40%, #e5e7eb 50%, transparent 60%, transparent 100%);
-  transition: background 0.2s;
-}
-
-.resize-handle:hover {
-  background: linear-gradient(to right, transparent 0%, #dbeafe 40%, #3b82f6 50%, #dbeafe 60%, transparent 100%);
-}
-
-.resize-hint {
-  margin-top: 16px;
-  font-size: 14px;
-  color: #9ca3af;
 }
 
 .demo-section {
