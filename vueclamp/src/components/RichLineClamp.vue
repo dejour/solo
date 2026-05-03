@@ -1,17 +1,23 @@
 <template>
   <div class="rich-line-clamp" ref="containerRef">
     <div
-      ref="fullContentRef"
-      class="rich-line-clamp__full-content"
-      :class="{ 'rich-line-clamp__full-content--visible': isExpanded }"
+      ref="measureRef"
+      class="rich-line-clamp__measure"
       v-html="html"
     ></div>
     
     <div
       v-if="!isExpanded"
-      ref="clampedContentRef"
-      class="rich-line-clamp__clamped-content"
-      v-html="clampedHtml"
+      ref="contentRef"
+      class="rich-line-clamp__content"
+      :style="clampStyle"
+      v-html="html"
+    ></div>
+    
+    <div
+      v-if="isExpanded"
+      class="rich-line-clamp__content rich-line-clamp__content--expanded"
+      v-html="html"
     ></div>
     
     <button
@@ -56,172 +62,38 @@ const props = defineProps({
 })
 
 const containerRef = ref(null)
-const fullContentRef = ref(null)
-const clampedContentRef = ref(null)
+const measureRef = ref(null)
+const contentRef = ref(null)
 const isExpanded = ref(false)
 const isTruncated = ref(false)
-const clampedHtml = ref('')
+const isMeasuring = ref(true)
 
 const showToggle = computed(() => props.expandable)
 
-const getMaxHeight = (element, lines) => {
-  const style = getComputedStyle(element)
-  const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2
-  return lineHeight * lines
-}
+const clampStyle = computed(() => ({
+  overflow: 'hidden',
+  display: '-webkit-box',
+  '-webkit-line-clamp': props.lines,
+  '-webkit-box-orient': 'vertical'
+}))
 
-const isTextNode = (node) => node.nodeType === Node.TEXT_NODE
-const isElementNode = (node) => node.nodeType === Node.ELEMENT_NODE
-
-const getTextNodes = (node) => {
-  const textNodes = []
-  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, null, false)
-  
-  let currentNode
-  while (currentNode = walker.nextNode()) {
-    if (currentNode.textContent.trim()) {
-      textNodes.push(currentNode)
-    }
-  }
-  return textNodes
-}
-
-const measureTextWidth = (text, container) => {
-  const span = document.createElement('span')
-  span.style.cssText = getComputedStyle(container).cssText
-  span.style.position = 'absolute'
-  span.style.visibility = 'hidden'
-  span.style.whiteSpace = 'nowrap'
-  span.textContent = text
-  container.appendChild(span)
-  const width = span.offsetWidth
-  container.removeChild(span)
-  return width
-}
-
-const getNodePath = (node, root) => {
-  const path = []
-  let current = node
-  while (current && current !== root) {
-    if (isElementNode(current)) {
-      path.push(current)
-    }
-    current = current.parentNode
-  }
-  return path
-}
-
-const buildClosingTags = (nodes) => {
-  return nodes.map(node => `</${node.tagName.toLowerCase()}>`).join('')
-}
-
-const buildOpeningTags = (nodes) => {
-  return nodes.reverse().map(node => {
-    const clone = node.cloneNode(false)
-    clone.innerHTML = ''
-    return clone.outerHTML
-  }).join('')
-}
-
-const calculateRichTruncation = async () => {
+const calculateTruncation = async () => {
+  isMeasuring.value = true
   await nextTick()
   
-  if (!fullContentRef.value || !containerRef.value) {
-    return
-  }
-
-  const maxHeight = getMaxHeight(fullContentRef.value, props.lines)
-  const fullHeight = fullContentRef.value.offsetHeight
-
-  if (fullHeight <= maxHeight) {
+  if (!measureRef.value || !containerRef.value) {
     isTruncated.value = false
-    clampedHtml.value = props.html
+    isMeasuring.value = false
     return
   }
 
-  isTruncated.value = true
-  
-  const tempContainer = document.createElement('div')
-  tempContainer.innerHTML = props.html
-  tempContainer.style.cssText = getComputedStyle(fullContentRef.value).cssText
-  tempContainer.style.position = 'absolute'
-  tempContainer.style.visibility = 'hidden'
-  tempContainer.style.width = `${containerRef.value.clientWidth}px`
-  document.body.appendChild(tempContainer)
+  const style = getComputedStyle(measureRef.value)
+  const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2
+  const maxHeight = lineHeight * props.lines
+  const fullHeight = measureRef.value.offsetHeight
 
-  const textNodes = getTextNodes(tempContainer)
-  let currentLine = 1
-  let lastBreakableNode = null
-  let lastBreakableIndex = 0
-
-  const containerWidth = tempContainer.clientWidth
-  let currentLineWidth = 0
-
-  for (let i = 0; i < textNodes.length; i++) {
-    const textNode = textNodes[i]
-    const text = textNode.textContent
-    const parentElement = textNode.parentElement
-    
-    const words = text.split('')
-    let currentWordWidth = 0
-    
-    for (let j = 0; j < words.length; j++) {
-      const char = words[j]
-      const charWidth = measureTextWidth(char, parentElement)
-      
-      if (currentLineWidth + charWidth > containerWidth) {
-        currentLine++
-        
-        if (currentLine > props.lines) {
-          const range = document.createRange()
-          range.setStart(textNode, 0)
-          range.setEnd(textNode, j)
-          
-          const cloneContainer = tempContainer.cloneNode(true)
-          const cloneTextNodes = getTextNodes(cloneContainer)
-          
-          if (cloneTextNodes[i]) {
-            cloneTextNodes[i].textContent = text.substring(0, j)
-            
-            while (cloneTextNodes[i + 1]) {
-              const nextNode = cloneTextNodes[i + 1]
-              const parent = nextNode.parentNode
-              if (parent) {
-                parent.removeChild(nextNode)
-              }
-              cloneTextNodes.splice(i + 1, 1)
-            }
-          }
-
-          const path = getNodePath(cloneTextNodes[i] || textNodes[i], cloneContainer)
-          const ellipsisSpan = document.createElement('span')
-          ellipsisSpan.textContent = props.ellipsis
-          
-          if (path.length > 0) {
-            path[0].appendChild(ellipsisSpan)
-          }
-
-          clampedHtml.value = cloneContainer.innerHTML
-          document.body.removeChild(tempContainer)
-          return
-        }
-        
-        currentLineWidth = charWidth
-        lastBreakableNode = textNode
-        lastBreakableIndex = j
-      } else {
-        currentLineWidth += charWidth
-        
-        if (/\s/.test(char)) {
-          lastBreakableNode = textNode
-          lastBreakableIndex = j + 1
-        }
-      }
-    }
-  }
-
-  document.body.removeChild(tempContainer)
-  clampedHtml.value = props.html
+  isTruncated.value = fullHeight > maxHeight
+  isMeasuring.value = false
 }
 
 const toggle = () => {
@@ -229,19 +101,19 @@ const toggle = () => {
 }
 
 useResizeObserver(containerRef, () => {
-  calculateRichTruncation()
+  calculateTruncation()
 })
 
 watch(() => props.html, () => {
-  calculateRichTruncation()
+  calculateTruncation()
 })
 
 watch(() => props.lines, () => {
-  calculateRichTruncation()
+  calculateTruncation()
 })
 
 onMounted(() => {
-  calculateRichTruncation()
+  calculateTruncation()
 })
 </script>
 
@@ -250,19 +122,29 @@ onMounted(() => {
   position: relative;
 }
 
-.rich-line-clamp__full-content {
+.rich-line-clamp__measure {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+}
+
+.rich-line-clamp__content {
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.rich-line-clamp__content--expanded {
+  display: block !important;
+  -webkit-line-clamp: unset !important;
+  overflow: visible !important;
+}
+
+.rich-line-clamp__ellipsis-placeholder {
   display: none;
-  word-break: break-word;
-  overflow-wrap: break-word;
-}
-
-.rich-line-clamp__full-content--visible {
-  display: block;
-}
-
-.rich-line-clamp__clamped-content {
-  word-break: break-word;
-  overflow-wrap: break-word;
 }
 
 .rich-line-clamp__toggle {
@@ -276,6 +158,19 @@ onMounted(() => {
 }
 
 .rich-line-clamp__toggle:hover {
+  text-decoration: underline;
+}
+
+.rich-line-clamp :deep(strong) {
+  font-weight: bold;
+}
+
+.rich-line-clamp :deep(em) {
+  font-style: italic;
+}
+
+.rich-line-clamp :deep(a) {
+  color: #3b82f6;
   text-decoration: underline;
 }
 </style>

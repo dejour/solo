@@ -1,8 +1,8 @@
 <template>
   <div class="inline-clamp" ref="containerRef">
     <span
-      ref="measureRef"
-      class="inline-clamp__measure"
+      ref="shadowRef"
+      class="inline-clamp__shadow"
     >
       {{ text }}
     </span>
@@ -17,8 +17,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted } from 'vue'
-import { useResizeObserver } from '@/composables/useResizeObserver'
+import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 
 const props = defineProps({
   text: {
@@ -36,18 +35,19 @@ const props = defineProps({
   },
   prefixLength: {
     type: Number,
-    default: 8
+    default: 5
   },
   suffixLength: {
     type: Number,
-    default: 8
+    default: 5
   }
 })
 
 const containerRef = ref(null)
-const measureRef = ref(null)
+const shadowRef = ref(null)
 const isTruncated = ref(false)
 const displayText = ref('')
+const resizeObserver = ref(null)
 
 const detectType = (text) => {
   if (props.type !== 'auto') return props.type
@@ -106,20 +106,25 @@ const parsePath = (text) => {
   
   const filename = parts[parts.length - 1]
   const lastDir = parts[parts.length - 2] || ''
-  const prefixParts = parts.slice(0, 2)
   
   return {
-    prefix: prefixParts.join(separator) + separator,
+    prefix: parts[0] || '',
     lastDir: lastDir,
     filename: filename,
-    separator
+    separator: separator,
+    allParts: parts
   }
 }
 
-const measureStringWidth = (str, container) => {
-  if (!str) return 0
+const measureText = (str, container) => {
+  if (!str || !container) return 0
   const span = document.createElement('span')
-  span.style.cssText = getComputedStyle(container).cssText
+  const style = getComputedStyle(container)
+  span.style.font = style.font
+  span.style.fontSize = style.fontSize
+  span.style.fontFamily = style.fontFamily
+  span.style.fontWeight = style.fontWeight
+  span.style.letterSpacing = style.letterSpacing
   span.style.position = 'absolute'
   span.style.visibility = 'hidden'
   span.style.whiteSpace = 'nowrap'
@@ -130,18 +135,19 @@ const measureStringWidth = (str, container) => {
   return width
 }
 
-const calculateInlineTruncation = async () => {
+const calculateTruncation = async () => {
   await nextTick()
   
-  if (!containerRef.value || !measureRef.value) {
+  if (!containerRef.value || !shadowRef.value) {
+    displayText.value = props.text
+    isTruncated.value = false
     return
   }
 
   const containerWidth = containerRef.value.clientWidth
-  const textWidth = measureRef.value.offsetWidth
-  const ellipsisWidth = measureStringWidth(props.ellipsis, containerRef.value)
+  const fullWidth = shadowRef.value.offsetWidth
 
-  if (textWidth <= containerWidth) {
+  if (fullWidth <= containerWidth) {
     isTruncated.value = false
     displayText.value = props.text
     return
@@ -149,141 +155,179 @@ const calculateInlineTruncation = async () => {
 
   isTruncated.value = true
   const type = detectType(props.text)
-  
+  const ellipsisWidth = measureText(props.ellipsis, containerRef.value)
+
   if (type === 'email') {
     const { username, domain } = parseEmail(props.text)
-    const domainWidth = measureStringWidth(domain, containerRef.value)
-    const availableWidth = containerWidth - ellipsisWidth - domainWidth
+    const domainWidth = measureText(domain, containerRef.value)
+    const availableForUsername = containerWidth - ellipsisWidth - domainWidth
     
-    if (availableWidth <= 0) {
+    if (availableForUsername <= 0) {
       displayText.value = props.ellipsis + domain
       return
     }
     
-    let truncatedUsername = ''
+    let truncatedUser = ''
     let currentWidth = 0
-    
     for (let i = 0; i < username.length; i++) {
-      const charWidth = measureStringWidth(username[i], containerRef.value)
-      if (currentWidth + charWidth > availableWidth) {
+      const charWidth = measureText(username[i], containerRef.value)
+      if (currentWidth + charWidth > availableForUsername) {
         break
       }
-      truncatedUsername += username[i]
+      truncatedUser += username[i]
       currentWidth += charWidth
     }
     
-    displayText.value = truncatedUsername + props.ellipsis + domain
+    displayText.value = truncatedUser + props.ellipsis + domain
   } else if (type === 'path') {
-    const { prefix, lastDir, filename, separator } = parsePath(props.text)
-    const filenameWidth = measureStringWidth(filename, containerRef.value)
-    const lastDirWidth = measureStringWidth(lastDir + separator, containerRef.value)
-    const prefixWidth = measureStringWidth(prefix, containerRef.value)
+    const { filename, separator, allParts } = parsePath(props.text)
+    const filenameWidth = measureText(filename, containerRef.value)
     
-    const availableWidth = containerWidth - ellipsisWidth - filenameWidth - lastDirWidth
-    
-    if (availableWidth <= 0) {
-      const minAvailable = containerWidth - ellipsisWidth - filenameWidth
-      if (minAvailable > 0) {
-        let truncatedDir = ''
-        let currentWidth = 0
-        for (let i = 0; i < lastDir.length; i++) {
-          const charWidth = measureStringWidth(lastDir[i], containerRef.value)
-          if (currentWidth + charWidth > minAvailable) {
-            break
-          }
-          truncatedDir += lastDir[i]
-          currentWidth += charWidth
+    if (filenameWidth + ellipsisWidth >= containerWidth) {
+      const availableForFile = containerWidth - ellipsisWidth
+      let truncatedFile = ''
+      let currentWidth = 0
+      for (let i = 0; i < filename.length; i++) {
+        const charWidth = measureText(filename[i], containerRef.value)
+        if (currentWidth + charWidth > availableForFile) {
+          break
         }
-        displayText.value = truncatedDir + props.ellipsis + separator + filename
-      } else {
-        let truncatedFilename = ''
-        let currentWidth = 0
-        const fileAvailable = containerWidth - ellipsisWidth
-        for (let i = 0; i < filename.length; i++) {
-          const charWidth = measureStringWidth(filename[i], containerRef.value)
-          if (currentWidth + charWidth > fileAvailable) {
-            break
-          }
-          truncatedFilename += filename[i]
-          currentWidth += charWidth
-        }
-        displayText.value = truncatedFilename + props.ellipsis
+        truncatedFile += filename[i]
+        currentWidth += charWidth
       }
+      displayText.value = truncatedFile + props.ellipsis
       return
     }
     
-    displayText.value = prefix + props.ellipsis + lastDir + separator + filename
+    const firstTwoParts = allParts.slice(0, 2).join(separator) + (allParts.length > 2 ? separator : '')
+    const lastPart = allParts.length > 1 ? allParts[allParts.length - 2] + separator : ''
+    
+    const firstTwoWidth = measureText(firstTwoParts, containerRef.value)
+    const lastPartWidth = measureText(lastPart, containerRef.value)
+    
+    const middleAvailable = containerWidth - firstTwoWidth - lastPartWidth - filenameWidth - ellipsisWidth
+    
+    if (middleAvailable >= 0) {
+      displayText.value = firstTwoParts + props.ellipsis + lastPart + filename
+    } else {
+      const minAvailable = containerWidth - filenameWidth - ellipsisWidth
+      if (minAvailable > 0) {
+        let truncatedDir = ''
+        let currentWidth = 0
+        for (let i = 0; i < lastPart.length; i++) {
+          const charWidth = measureText(lastPart[i], containerRef.value)
+          if (currentWidth + charWidth > minAvailable) {
+            break
+          }
+          truncatedDir += lastPart[i]
+          currentWidth += charWidth
+        }
+        displayText.value = truncatedDir + props.ellipsis + filename
+      } else {
+        displayText.value = props.ellipsis + filename
+      }
+    }
   } else {
     const { name, ext } = parseFilename(props.text)
-    const extWidth = measureStringWidth(ext, containerRef.value)
-    const availableWidth = containerWidth - ellipsisWidth - extWidth
+    const extWidth = measureText(ext, containerRef.value)
     
-    if (availableWidth <= 0) {
+    if (extWidth + ellipsisWidth >= containerWidth) {
       displayText.value = props.ellipsis + ext
       return
     }
     
-    const prefixTarget = Math.min(props.prefixLength, Math.floor(name.length / 2))
-    const suffixTarget = Math.min(props.suffixLength, Math.floor(name.length / 2))
+    const availableForName = containerWidth - extWidth - ellipsisWidth
     
-    let prefix = name.substring(0, prefixTarget)
-    let suffix = name.substring(name.length - suffixTarget)
+    if (availableForName >= measureText(name, containerRef.value)) {
+      displayText.value = props.text
+      isTruncated.value = false
+      return
+    }
     
-    let prefixWidth = measureStringWidth(prefix, containerRef.value)
-    let suffixWidth = measureStringWidth(suffix, containerRef.value)
+    const targetPrefix = Math.min(props.prefixLength, Math.ceil(name.length / 2))
+    const targetSuffix = Math.min(props.suffixLength, Math.floor(name.length / 2))
     
-    while (prefixWidth + suffixWidth + ellipsisWidth > availableWidth && (prefix.length > 0 || suffix.length > 0)) {
-      if (prefix.length > suffix.length) {
+    let prefix = name.substring(0, targetPrefix)
+    let suffix = name.substring(name.length - targetSuffix)
+    
+    let prefixW = measureText(prefix, containerRef.value)
+    let suffixW = measureText(suffix, containerRef.value)
+    
+    while (prefixW + suffixW + ellipsisWidth > availableForName && (prefix.length > 0 || suffix.length > 0)) {
+      if (prefix.length > suffix.length && prefix.length > 0) {
         prefix = prefix.substring(0, prefix.length - 1)
-        prefixWidth = measureStringWidth(prefix, containerRef.value)
+        prefixW = measureText(prefix, containerRef.value)
       } else if (suffix.length > 0) {
         suffix = suffix.substring(1)
-        suffixWidth = measureStringWidth(suffix, containerRef.value)
+        suffixW = measureText(suffix, containerRef.value)
       } else {
         break
       }
     }
     
-    displayText.value = prefix + props.ellipsis + suffix + ext
+    if (prefix.length === 0 && suffix.length === 0) {
+      displayText.value = props.ellipsis + ext
+    } else {
+      displayText.value = prefix + props.ellipsis + suffix + ext
+    }
   }
 }
 
-useResizeObserver(containerRef, () => {
-  calculateInlineTruncation()
-})
+const startObserving = () => {
+  if (!containerRef.value) return
+  
+  resizeObserver.value = new ResizeObserver(() => {
+    calculateTruncation()
+  })
+  resizeObserver.value.observe(containerRef.value)
+}
+
+const stopObserving = () => {
+  if (resizeObserver.value) {
+    resizeObserver.value.disconnect()
+    resizeObserver.value = null
+  }
+}
 
 watch(() => props.text, () => {
-  calculateInlineTruncation()
+  calculateTruncation()
 })
 
 watch(() => [props.type, props.ellipsis, props.prefixLength, props.suffixLength], () => {
-  calculateInlineTruncation()
+  calculateTruncation()
 })
 
 onMounted(() => {
-  calculateInlineTruncation()
+  startObserving()
+  calculateTruncation()
+})
+
+onUnmounted(() => {
+  stopObserving()
 })
 </script>
 
 <style scoped>
 .inline-clamp {
   position: relative;
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  display: block;
+  width: 100%;
+  overflow: visible;
 }
 
-.inline-clamp__measure {
+.inline-clamp__shadow {
   position: absolute;
   visibility: hidden;
   white-space: nowrap;
   pointer-events: none;
+  top: 0;
+  left: 0;
+  overflow: visible;
 }
 
 .inline-clamp__content {
   display: inline;
+  white-space: nowrap;
 }
 
 .inline-clamp__content--tooltip {
